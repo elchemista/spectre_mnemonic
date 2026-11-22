@@ -4,6 +4,7 @@ defmodule SpectreMnemonicMinimalConsumer do
   @tokenizer_module Module.concat(["Tokenizers", "Tokenizer"])
   @nx_module Module.concat(["Nx"])
   @spectre_module Module.concat(["Spectre"])
+  @spectre_adapter Module.concat(["Spectre", "Mnemonic"])
 
   def smoke! do
     unless Application.get_env(:spectre_mnemonic, :json_library) == JSON do
@@ -13,6 +14,7 @@ defmodule SpectreMnemonicMinimalConsumer do
     if Code.ensure_loaded?(@tokenizer_module), do: raise("Tokenizers must remain optional")
     if Code.ensure_loaded?(@nx_module), do: raise("Nx must remain optional")
     if Code.ensure_loaded?(@spectre_module), do: raise("Spectre must remain optional")
+    if Code.ensure_loaded?(@spectre_adapter), do: raise("Spectre adapter requires Spectre")
 
     Enum.each(
       [
@@ -48,6 +50,9 @@ defmodule SpectreMnemonicMinimalConsumer do
           engine: engine,
           scope: scope
         )
+
+      {:ok, packet} = SpectreMnemonic.recall("dependency smoke", engine: engine, scope: scope)
+      true = Enum.any?(packet.moments, &(&1.text == "minimal dependency smoke test"))
 
       {:ok, _report} =
         SpectreMnemonic.export(path, engine: engine, scope: scope, mode: :full)

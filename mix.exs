@@ -111,7 +111,7 @@ defmodule SpectreMnemonic.MixProject do
         {:spectre, path: Path.expand(path, __DIR__), override: true, optional: true}
 
       _unset ->
-        {:spectre, "~> 0.4.0", optional: true}
+        {:spectre, "~> 0.4.1", optional: true}
     end
   end
 
@@ -120,7 +120,7 @@ defmodule SpectreMnemonic.MixProject do
       licenses: ["Apache-2.0"],
       links: %{
         "GitHub" => @source_url,
-        "Documentation" => "https://hexdocs.pm/spectre_mnemonic/#{@version}",
+        "Documentation" => "#{@source_url}/tree/#{@version}/docs",
         "Changelog" => "#{@source_url}/blob/#{@version}/CHANGELOG.md"
       },
       files:

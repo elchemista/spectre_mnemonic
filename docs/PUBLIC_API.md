@@ -1,8 +1,8 @@
 # Spectre Mnemonic public API — 0.2.0
 
 This file is the normative public API manifest for Spectre Mnemonic `0.2.0`.
-Its package and Stack contracts target unreleased Spectre core `~> 0.4.0`.
-Use the Git/path installation in the [README](../README.md).
+The optional Stack integration targets Spectre core `~> 0.4.1`.
+See installation in the [README](../README.md).
 For task-oriented explanations and examples, start with the
 [API guide](API_GUIDE.md); use this manifest to determine compatibility.
 Compatibility guarantees apply only to the
@@ -36,7 +36,7 @@ host dependencies.
 ## Manifest
 
 - `Spectre.Mnemonic`
-  - functions: `tools/1`, `config/1`, `erase_instance/1`, `erase_instance/2`, `erasure_plan/1`, `erasure_plan/2`
+  - functions: `integration/1`, `config/1`, `erase_instance/1`, `erase_instance/2`, `erasure_plan/1`, `erasure_plan/2`
 - `Spectre.Mnemonic.ServerTool`
   - functions: `execute/3` (host executor only, after GAM admission)
 - `Spectre.Mnemonic.Memory`
@@ -183,9 +183,9 @@ host dependencies.
 - `SpectreMnemonic.Secrets.Crypto.Adapter`
   - callbacks: `decrypt/3`, `encrypt/3`, `shred/2` (optional)
 
-## Core 0.4 Server tools
+## Core 0.4.1 Server tools
 
-The Stack Installable `tools/1` descriptor and generated Server helpers are
-documented in the [migration guide](MIGRATING_TO_SPECTRE_0_4.md). Native direct
-APIs keep their existing contracts; helper results are explicitly projected
-for durable Server use. See the [documentation index](INDEX.md).
+The Stack Installable `integration/1` callback registers scoped operations for
+`call_tool/4`. Native direct APIs keep their existing contracts. AgentServer
+results are projected for durable use. See the [migration guide](MIGRATING_TO_SPECTRE_0_4.md)
+and [operation catalogue](AGENT_SERVER.md).

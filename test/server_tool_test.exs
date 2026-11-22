@@ -8,34 +8,36 @@ defmodule Spectre.Mnemonic.ServerToolTest do
   alias Spectre.GAM.Canonical.Value
   alias Spectre.Mnemonic.Memory, as: MnemonicMemory
   alias Spectre.Mnemonic.ServerTool
-  alias Spectre.Mnemonic.ServerToolTest.{Agent, Stack}
-  alias Spectre.Stack.Tools
+  alias Spectre.Mnemonic.ServerToolTest.{Agent, ScopedAgent, Stack}
+  alias Spectre.Server
   alias SpectreMnemonic.Engine.Context, as: EngineContext
   alias SpectreMnemonic.Memory.{Moment, Secret}
   alias SpectreMnemonic.Persistence.Manager
 
-  test "generated requests retain documented options without accepting host identity overrides" do
+  test "named requests retain documented options without accepting host identity overrides" do
     for {operation, args, options} <- [
-          {:learn, ["approved observation"], [name: "preference", metadata: %{source: "chat"}]},
-          {:remember, ["approved observation"],
+          {:learn, %{observation: "approved observation"},
+           [name: "preference", metadata: %{source: "chat"}]},
+          {:remember, %{observation: "approved observation"},
            [kind: :fact, tags: [:reviewed], extract_entities?: false]},
-          {:recall, ["preference"], [include_knowledge: true, include_observations: false]},
-          {:forget, [{:stream, :chat}], []},
-          {:forget, [{:task, "task-1"}], []},
-          {:compact_knowledge, [], []},
-          {:sweep_expired, [], []}
+          {:recall, %{cue: "preference"}, [include_knowledge: true, include_observations: false]},
+          {:forget, %{selector: {:stream, :chat}}, []},
+          {:forget, %{selector: {:task, "task-1"}}, []},
+          {:compact_knowledge, %{}, []},
+          {:sweep_expired, %{}, []}
         ] do
-      assert {:ok, request} = ServerTool.prepare(operation, args ++ [options], %{})
+      assert {:ok, request} = ServerTool.prepare(operation, Map.put(args, :options, options), %{})
       assert :ok = Value.validate(request)
 
       assert {:error, :invalid_mnemonic_options} =
-               ServerTool.prepare(operation, args ++ [[engine: :another_owner]], %{})
+               ServerTool.prepare(operation, Map.put(args, :options, engine: :another_owner), %{})
     end
 
-    assert {:error, :invalid_mnemonic_request} = ServerTool.prepare(:learn, [], %{})
+    assert {:error, :invalid_mnemonic_request} = ServerTool.prepare(:learn, %{}, %{})
 
     for options <- [[tags: [self()]], [metadata: %Moment{}], [metadata: %{pid: self()}]] do
-      assert {:error, _reason} = ServerTool.prepare(:remember, ["observation", options], %{})
+      assert {:error, _reason} =
+               ServerTool.prepare(:remember, %{observation: "observation", options: options}, %{})
     end
   end
 
@@ -77,18 +79,77 @@ defmodule Spectre.Mnemonic.ServerToolTest do
   end
 
   test "remember requires an explicit governed host binding" do
-    assert %{recall: %{path: :cognitive}} = Spectre.Mnemonic.tools(%{}).mnemonic.operations
-    refute Map.has_key?(Spectre.Mnemonic.tools(%{}).mnemonic.operations, :remember)
+    typed = Spectre.Mnemonic.integration(%{})
+    assert %{recall: %{descriptor: %{operations: %{recall: %{path: :cognitive}}}}} = typed.tools
+    refute Map.has_key?(typed.tools, :remember)
+
     config = Spectre.Stack.definition(Stack).installations |> hd() |> Map.fetch!(:config)
     assert config.isolate_by == [:subject]
-    tools = Spectre.Mnemonic.tools(config)
-    assert %{path: :governed, operation: :save_report} = tools.mnemonic.operations.remember
-    assert Tools.validate!(tools) == tools
+
+    typed = Spectre.Mnemonic.integration(config)
+
+    assert %{
+             remember: %{
+               descriptor: %{operations: %{remember: %{path: :governed, operation: :save_report}}}
+             }
+           } = typed.tools
+
+    assert %{access: :subject_scoped} = typed.tools.recall.public
+
     refute Keyword.has_key?(Agent.__spectre_config__(), :memory)
 
     assert_raise ArgumentError, fn ->
-      Spectre.Mnemonic.tools(%{options: [bind: [recall: :bad]]})
+      Spectre.Mnemonic.integration(%{options: [bind: [recall: :bad]]})
     end
+  end
+
+  @tag :tmp_dir
+  test "AgentServer uses scoped reads and saves only after the host approves GAM", %{
+    tmp_dir: root
+  } do
+    runtime = __MODULE__.ScopedRuntime
+
+    runtime_pid =
+      start_supervised!(
+        {Spectre.Stack.Runtime,
+         stack: Stack, name: runtime, packages: [mnemonic: [data_root: root]]}
+      )
+
+    server = start_root(runtime_pid, "alice")
+
+    assert {:ok, _turn} = Server.input(server, "save")
+    assert_receive {Server.GAM.Managed, _, {:presentation, %{"presentation_ref" => ref}}}, 5_000
+    assert :ok = Server.presented(server, ref)
+    assert_receive {Server, ^server, {:pending, _, _}}, 5_000
+
+    # The candidate has been displayed, but it has not written to the Engine.
+    assert {:ok, opts} =
+             MnemonicMemory.options(ScopedAgent, stack_runtime: runtime, subject: "alice")
+
+    assert {:ok, []} = SpectreMnemonic.search("checkout", opts)
+
+    assert {:ok, _turn} = Server.decide(server, nil, ref, :confirm)
+    assert_receive {Server, ^server, {:response, _, "Saved", _}}, 5_000
+
+    assert {:ok, turn} = Server.input(server, "recall")
+    assert_receive {Server, ^server, {:response, ^turn, text, _}}, 5_000
+    assert text =~ "Checkout ships Friday"
+
+    other = start_root(runtime, "bob")
+    assert {:ok, turn} = Server.input(other, "recall")
+    assert_receive {Server, ^other, {:response, ^turn, "No notes", _}}, 5_000
+  end
+
+  defp start_root(runtime, subject) do
+    start_supervised!(
+      {Server,
+       agent: ScopedAgent,
+       consumer: self(),
+       stack_runtime: runtime,
+       identity: %{subject: subject},
+       gam: [operations: %{save_report: [confirm: true]}]},
+      id: {Server, subject}
+    )
   end
 
   test "native packets are portable and query options and encrypted data never escape" do
@@ -136,6 +197,14 @@ defmodule Spectre.Mnemonic.ServerToolTest do
                %{observation: "must not enter DefaultEngine"},
                context
              )
+
+    {pid, monitor} = spawn_monitor(fn -> :ok end)
+    assert_receive {:DOWN, ^monitor, :process, ^pid, :normal}
+
+    assert {:error, :mnemonic_stack_runtime_not_running} =
+             ServerTool.invoke(:recall, %{cue: "Shopify"}, %{
+               service_context: %{context | options: [stack_runtime: pid]}
+             })
   end
 
   test "new fields and unreviewed Mnemonic record types cannot escape the projection" do
@@ -195,7 +264,7 @@ defmodule Spectre.Mnemonic.ServerToolTest do
     assert {:ok, {:ok, bob_memory}} = ServerTool.project(:recall, bob_raw)
     refute Enum.any?(bob_memory.moments, &(&1.text == "Luca uses Shopify"))
 
-    assert {:ok, request} = ServerTool.prepare(:recall, ["Shopify"], %{})
+    assert {:ok, request} = ServerTool.prepare(:recall, %{cue: "Shopify"}, %{})
     raw = ServerTool.invoke(:recall, request, %{service_context: context})
     assert {:ok, {:ok, recalled}} = ServerTool.project(:recall, raw)
     assert Enum.any?(recalled.moments, &(&1.text == "Luca uses Shopify"))

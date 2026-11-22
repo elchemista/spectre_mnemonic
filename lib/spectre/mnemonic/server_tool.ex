@@ -1,11 +1,11 @@
 if Code.ensure_loaded?(Spectre.Stack.Installable) do
   defmodule Spectre.Mnemonic.ServerTool do
     @moduledoc """
-    Explicit memory tools for the Spectre 0.4 Server.
+    Explicit memory tools for the Spectre 0.4.1 Server.
 
     Reads are cognitive and do not reinforce memory or reveal secrets. Writes
     are exposed only with an explicit Stack host
-    binding and is submitted to GAM by the core. `execute/3` is the technical
+    binding and are submitted to GAM by the core. `execute/3` is the technical
     adapter called by an already-authorized host executor; its portable result
     must be recorded before constructing GAM Outcome evidence. It does not grant
     authority, create a Candidate or retry a write with an uncertain result.
@@ -16,49 +16,69 @@ if Code.ensure_loaded?(Spectre.Stack.Installable) do
 
     @behaviour Spectre.Server.GAM.EffectAdapter
 
-    @doc "Executes a registered write after admission; validation precedes the effect."
+    @doc "Validates and executes a registered write after admission."
     @spec execute_effect(atom(), map(), map()) ::
             {:ok, term()} | {:error, :definitive_no_effect | :ambiguous, term()}
     def execute_effect(operation, request, context) do
-      with fields when is_list(fields) <- Operations.fields(operation),
-           true <- operation in Operations.writes(),
-           values = Enum.map(fields, &Map.get(request, &1)),
-           {:ok, _} <- Operations.prepare(operation, values ++ [Map.get(request, :options, [])]),
-           {:ok, opts} <- options(context),
-           {:ok, _} <- Memory.options(context.agent, opts) do
-        case execute(operation, request, context) do
-          {:ok, receipt} -> {:ok, receipt}
-          :ok -> {:ok, %{completed: true}}
-          {:error, reason} -> {:error, :ambiguous, reason}
-        end
-      else
-        {:error, reason} -> {:error, :definitive_no_effect, reason}
-        _ -> {:error, :definitive_no_effect, :invalid_mnemonic_write}
+      case prepare_write(operation, request, context) do
+        {:ok, values, opts} ->
+          case write(operation, values, opts) do
+            {:ok, _receipt} = result -> result
+            :ok -> {:ok, %{completed: true}}
+            {:error, reason} -> {:error, :ambiguous, reason}
+          end
+
+        {:error, reason} ->
+          {:error, :definitive_no_effect, reason}
       end
     end
 
     @doc "Validates a closed operation and optional request options; identity is never input."
-    @spec prepare(atom(), list(), map()) :: {:ok, map()} | {:error, term()}
+    @spec prepare(atom(), term(), map()) :: {:ok, map()} | {:error, term()}
     def prepare(operation, payload, _trusted), do: Operations.prepare(operation, payload)
 
     @doc "Runs a memory read in the authenticated Stack partition."
     @spec invoke(atom(), map(), map()) :: {:ok, term()} | {:error, term()}
     def invoke(operation, request, %{service_context: context}) do
-      if operation in Operations.reads(),
-        do: run(operation, request, context, :read),
-        else: {:error, :mnemonic_write_requires_executor}
+      if operation in Operations.reads() do
+        with {:ok, values, opts} <- resolve_request(operation, request, context) do
+          # Reads must not reinforce durable graph weights or mutate attention on retry.
+          opts =
+            Keyword.merge(opts,
+              reinforce?: false,
+              plasticity?: false,
+              recluster: false,
+              reveal_secrets?: false
+            )
+
+          call(operation, values, opts)
+        end
+      else
+        {:error, :mnemonic_write_requires_executor}
+      end
     end
 
     @doc "Runs a write only from the host's admitted GAM executor and projects its result."
     @spec execute(atom(), map(), map()) :: {:ok, term()} | :ok | {:error, term()}
     def execute(operation, request, context) do
+      with {:ok, values, opts} <- prepare_write(operation, request, context),
+           do: write(operation, values, opts)
+    end
+
+    defp prepare_write(operation, request, context) do
       if operation in Operations.writes() do
-        case project(operation, run(operation, request, context, :write)) do
-          {:ok, projected} -> projected
-          {:error, reason} -> {:error, {:mnemonic_projection_failed, reason}}
-        end
+        resolve_request(operation, request, context)
       else
         {:error, :invalid_mnemonic_write}
+      end
+    end
+
+    defp write(operation, values, opts) do
+      result = call(operation, values, Keyword.put(opts, :persist?, true))
+
+      case project(operation, result) do
+        {:ok, projected} -> projected
+        {:error, reason} -> {:error, {:mnemonic_projection_failed, reason}}
       end
     end
 
@@ -74,29 +94,12 @@ if Code.ensure_loaded?(Spectre.Stack.Installable) do
     def project(_operation, {:error, reason}), do: {:ok, {:error, reason}}
     def project(_operation, _result), do: {:error, :invalid_mnemonic_result}
 
-    @spec run(atom(), map(), map(), :read | :write) :: term()
-    defp run(operation, request, context, mode) do
-      fields = Operations.fields(operation)
-      values = Enum.map(fields, &Map.get(request, &1))
-      request_opts = Map.get(request, :options, [])
-
-      with {:ok, _} <- Operations.prepare(operation, values ++ [request_opts]),
+    defp resolve_request(operation, request, context) do
+      with {:ok, request} <- Operations.prepare(operation, request),
            {:ok, opts} <- options(context),
            {:ok, opts} <- Memory.options(context.agent, opts) do
-        opts = Keyword.merge(opts, request_opts)
-        # Reads must not reinforce durable graph weights or mutate attention on retry.
-        opts =
-          if mode == :read,
-            do:
-              Keyword.merge(opts,
-                reinforce?: false,
-                plasticity?: false,
-                recluster: false,
-                reveal_secrets?: false
-              ),
-            else: Keyword.put(opts, :persist?, true)
-
-        call(operation, values, opts)
+        values = Enum.map(Operations.fields(operation), &Map.fetch!(request, &1))
+        {:ok, values, Keyword.merge(opts, Map.get(request, :options, []))}
       end
     end
 

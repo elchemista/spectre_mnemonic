@@ -1,12 +1,10 @@
 if Code.ensure_loaded?(Spectre.Stack.Installable) do
   defmodule Spectre.Mnemonic do
     @moduledoc """
-    Stack installation and supervised memory resources for Spectre core 0.4.
+    Stack installation and supervised memory resources for Spectre core 0.4.1.
 
-    Install Mnemonic in a Stack, select it on the Agent, and declare
-    `use Spectre.Server, tools: MyApp.AI` on the Server. This installation's
-    `tools/1` descriptor generates `mnemonic/3`; callers do not import that
-    helper from this module.
+    Install Mnemonic in a Stack, select it on the Agent, and return supervised
+    memory operations from the Server through `Spectre.Server.call_tool/4`.
 
         install Spectre.Mnemonic,
           automatic: false,
@@ -14,30 +12,31 @@ if Code.ensure_loaded?(Spectre.Stack.Installable) do
           isolate_by([:subject])
         end
 
-    The tagged helper also supports `{:search, cue, limit: 5}`, `{:reflect, cue}`,
-    `{:atlas}` and specialized evidence queries. Read helpers disable reinforcement
-    and secret reveal. Additional writes such as `forget` and `learn` need their
-    own `bind:` entries; see the README operation table.
+    Use `call_tool(ctx, {:mnemonic, :search}, %{cue: "release", options: [limit: 5]})`
+    in a callback. Reads disable reinforcement and secret reveal. Additional
+    writes such as `forget` and `learn` need their own `bind:` entries.
 
-    Explicit recall requires a named Stack runtime and every declared identity
+    Explicit recall requires a live Stack runtime and every declared identity
     partition. It returns a portable packet in `handle_result/3`. Explicit
     remember creates a proposal for the host's bound operation; the admitted
     executor calls `Spectre.Mnemonic.ServerTool.execute/3` only after GAM has
     authorized that effect. The host commits the authenticated partition in
-    the candidate, rather than trusting a model-supplied subject.
+    the candidate using identity supplied by the host.
 
     Use `automatic: false` when saving requires explicit consent. Otherwise
-    the legacy automatic memory adapter also recalls and persists turns.
+    the automatic memory adapter also recalls and persists turns.
     The runtime supervises each Stack's engine; live processes and storage
     handles do not enter Server checkpoints. The direct `SpectreMnemonic`
-    API remains available independently of the generated helpers.
+    API is available to applications that run Mnemonic directly.
 
     See the [Governed Act Model](https://spectre.guide/en/governed-act-model)
     for authority, evidence, and unresolved-effect responsibilities.
     """
 
     alias Spectre.Instance.Ref, as: InstanceRef
+    alias Spectre.Integration
     alias Spectre.Mnemonic.Memory, as: MnemonicMemory
+    alias Spectre.Mnemonic.ServerTool
     alias Spectre.Mnemonic.ServerTool.Operations
     alias Spectre.Stack.DSL
     alias SpectreMnemonic.Engine.Context, as: EngineContext
@@ -45,12 +44,13 @@ if Code.ensure_loaded?(Spectre.Stack.Installable) do
     alias SpectreMnemonic.Persistence.Manager
 
     @isolation_dimensions [:agent, :subject, :conversation, :flow, :task, :instance]
+    @tool_max_bytes 1_048_576
 
     use Spectre.Stack.Installable,
       id: :mnemonic,
       version: "0.2.0",
       contract: 1,
-      spectre: "~> 0.4.0",
+      spectre: "~> 0.4.1",
       provides: [{:service, :memory}],
       requires: [],
       conflicts: [],
@@ -85,35 +85,43 @@ if Code.ensure_loaded?(Spectre.Stack.Installable) do
       end
     end
 
+    @doc "Registers scoped memory reads and explicitly bound governed writes."
     @impl Spectre.Stack.Installable
-    def tools(config) do
-      bindings = config |> Map.get(:options, []) |> Keyword.get(:bind, [])
+    @spec integration(map()) :: Integration.t()
+    def integration(config) do
+      access = if :subject in Map.get(config, :isolate_by, []), do: :subject_scoped
 
-      writes = Operations.writes()
+      reads = Enum.map(Operations.reads(), &{&1, [retry: :safe]})
 
-      unless Keyword.keyword?(bindings) and Keyword.keys(bindings) -- writes == [],
-        do:
-          raise(
-            ArgumentError,
-            "Mnemonic bind accepts only explicit memory write operations: #{inspect(writes)}"
-          )
-
-      reads = Operations.reads()
-      operations = Map.new(reads, &{&1, %{path: :cognitive, retry: :safe, max_bytes: 1_048_576}})
-
-      operations =
-        Enum.reduce(bindings, operations, fn {name, operation}, acc ->
-          Map.put(acc, name, %{path: :governed, operation: operation, max_bytes: 1_048_576})
+      writes =
+        Enum.map(write_bindings(config), fn {name, operation} ->
+          {name, [governed: operation]}
         end)
 
-      %{
-        mnemonic: %{
-          contract: 1,
-          adapter: Spectre.Mnemonic.ServerTool,
-          default: nil,
-          operations: operations
-        }
-      }
+      Enum.reduce(reads ++ writes, Integration.new(), fn {name, path_options}, integration ->
+        opts = [
+          args: Operations.arguments(name),
+          description:
+            "#{name |> Atom.to_string() |> String.replace("_", " ")} in Mnemonic memory",
+          access: access,
+          max_bytes: @tool_max_bytes
+        ]
+
+        Integration.tool(integration, name, ServerTool, opts ++ path_options)
+      end)
+    end
+
+    defp write_bindings(config) do
+      bindings = config |> Map.get(:options, []) |> Keyword.get(:bind, [])
+      writes = Operations.writes()
+
+      if Keyword.keyword?(bindings) and Keyword.keys(bindings) -- writes == [] and
+           Enum.uniq(Keyword.keys(bindings)) == Keyword.keys(bindings) do
+        bindings
+      else
+        raise ArgumentError,
+              "Mnemonic bind accepts only distinct memory write operations: #{inspect(writes)}"
+      end
     end
 
     @doc "Registers explicitly bound writes for managed GAM, with authenticated partitions."
@@ -126,27 +134,20 @@ if Code.ensure_loaded?(Spectre.Stack.Installable) do
           &(&1 in [:subject, :conversation, :task, :flow])
         )
 
-      config
-      |> tools()
-      |> get_in([:mnemonic, :operations])
-      |> Enum.reduce(%{}, fn
-        {name, %{path: :governed, operation: operation}}, effects ->
-          if Map.has_key?(effects, operation),
-            do: raise(ArgumentError, "memory writes must have distinct governed bindings")
+      Enum.reduce(write_bindings(config), %{}, fn {name, operation}, effects ->
+        if Map.has_key?(effects, operation),
+          do: raise(ArgumentError, "memory writes must have distinct governed bindings")
 
-          Map.put(effects, operation, %{
-            contract: 1,
-            adapter: Spectre.Mnemonic.ServerTool,
-            operation: name,
-            side_effect: :non_idempotent,
-            material: :arguments,
-            partition: partition,
-            schema_hash: nil,
-            config: %{}
-          })
-
-        _, effects ->
-          effects
+        Map.put(effects, operation, %{
+          contract: 1,
+          adapter: ServerTool,
+          operation: name,
+          side_effect: :non_idempotent,
+          material: :arguments,
+          partition: partition,
+          schema_hash: nil,
+          config: %{}
+        })
       end)
     end
 
@@ -183,16 +184,6 @@ if Code.ensure_loaded?(Spectre.Stack.Installable) do
         |> configure_engine_store(Map.get(config, :store), runtime_opts)
 
       [{:engine, Supervisor.child_spec({SpectreMnemonic.Engine, engine_opts}, [])}]
-    end
-
-    defmacro __using__(opts) do
-      quote do
-        Spectre.Extension.register!(
-          __MODULE__,
-          Spectre.Mnemonic.Extension,
-          unquote(opts)
-        )
-      end
     end
 
     @doc """

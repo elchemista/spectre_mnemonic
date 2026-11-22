@@ -29,8 +29,11 @@ if Code.ensure_loaded?(Spectre.Stack.Installable) do
       compact_knowledge: [],
       sweep_expired: []
     }
+    @operations Map.merge(@reads, @writes)
     @query_options ~w(limit max_tokens budget include_observations include_mental_models include_knowledge observation_limit mental_model_limit)a
     @write_options ~w(kind stream task_id tags metadata extract_entities?)a
+    @relations [:supports, :weakens, :contradicts, :related_to, :depends_on, :same_as]
+    @selectors [:stream, :task]
 
     @doc false
     @spec reads() :: [atom()]
@@ -41,24 +44,74 @@ if Code.ensure_loaded?(Spectre.Stack.Installable) do
     def writes, do: Map.keys(@writes)
 
     @doc false
-    @spec fields(atom()) :: [atom()] | nil
-    def fields(operation), do: Map.get(Map.merge(@reads, @writes), operation)
+    @spec fields(atom()) :: [atom()]
+    def fields(operation), do: Map.fetch!(@operations, operation)
 
     @doc false
-    @spec prepare(atom(), list()) :: {:ok, map()} | {:error, term()}
-    def prepare(operation, payload) do
-      with fields when is_list(fields) <- fields(operation),
-           {:ok, values, opts} <- split(payload, length(fields)),
+    @spec arguments(atom()) :: keyword()
+    def arguments(operation) do
+      for field <- fields(operation), do: {field, argument_type(operation, field)}
+    end
+
+    defp argument_type(:put_mental_model, :observation), do: :object
+    defp argument_type(_operation, :selector), do: :array
+    defp argument_type(_operation, _field), do: :string
+
+    @doc false
+    @spec prepare(atom(), term()) :: {:ok, map()} | {:error, term()}
+    def prepare(operation, payload) when is_map(payload) and not is_struct(payload) do
+      with {:ok, fields} <- Map.fetch(@operations, operation),
+           {:ok, params} <-
+             named_parameters(payload, [:options | fields], :invalid_mnemonic_request),
+           true <- Enum.all?(fields, &Map.has_key?(params, &1)),
+           {options, required} = Map.pop(params, :options, []),
+           {:ok, opts} <- named_options(operation, options),
            :ok <- validate_options(operation, opts),
-           true <- Enum.zip(fields, values) |> Enum.all?(&valid_argument?/1),
-           :ok <- Value.validate({values, opts}) do
-        request = Map.new(Enum.zip(fields, values))
+           request =
+             Map.new(required, fn {key, value} -> {key, normalize_argument(key, value)} end),
+           true <- Enum.all?(request, &valid_argument?/1),
+           :ok <- Value.validate({request, opts}) do
         {:ok, if(opts == [], do: request, else: Map.put(request, :options, opts))}
       else
         {:error, _} = error -> error
         _ -> {:error, :invalid_mnemonic_request}
       end
     end
+
+    def prepare(_operation, _payload), do: {:error, :invalid_mnemonic_request}
+
+    defp named_parameters(data, allowed, error) do
+      names = Map.new(allowed, &{Atom.to_string(&1), &1})
+
+      Enum.reduce_while(data, {:ok, %{}}, fn {input, value}, {:ok, params} ->
+        key = if is_binary(input), do: Map.get(names, input), else: input
+
+        if key in allowed and not Map.has_key?(params, key) do
+          {:cont, {:ok, Map.put(params, key, value)}}
+        else
+          {:halt, {:error, error}}
+        end
+      end)
+    end
+
+    defp named_options(operation, opts) when is_map(opts) and not is_struct(opts) do
+      with {:ok, params} <-
+             named_parameters(opts, allowed_options(operation), :invalid_mnemonic_options) do
+        {:ok, Enum.map(params, fn {key, value} -> {key, normalize_argument(key, value)} end)}
+      end
+    end
+
+    defp named_options(_operation, opts), do: {:ok, opts}
+
+    defp normalize_argument(:selector, [kind, value]), do: {enum_value(kind, @selectors), value}
+    defp normalize_argument(:relation, value), do: enum_value(value, @relations)
+    defp normalize_argument(:budget, value), do: enum_value(value, [:low, :mid, :high])
+    defp normalize_argument(_field, value), do: value
+
+    defp enum_value(value, choices) when is_binary(value),
+      do: Enum.find(choices, value, &(Atom.to_string(&1) == value))
+
+    defp enum_value(value, _choices), do: value
 
     @doc false
     @spec validate_options(atom(), term()) :: :ok | {:error, term()}
@@ -71,16 +124,6 @@ if Code.ensure_loaded?(Spectre.Stack.Installable) do
          do: :ok,
          else: {:error, :invalid_mnemonic_options}
     end
-
-    @spec split(list(), non_neg_integer()) :: {:ok, list(), keyword()} | {:error, atom()}
-    defp split(payload, arity) when length(payload) == arity, do: {:ok, payload, []}
-
-    defp split(payload, arity) when length(payload) == arity + 1 do
-      {values, [opts]} = Enum.split(payload, arity)
-      if is_list(opts), do: {:ok, values, opts}, else: {:error, :invalid_mnemonic_options}
-    end
-
-    defp split(_, _), do: {:error, :invalid_mnemonic_request}
 
     @spec allowed_options(atom()) :: [atom()]
     defp allowed_options(operation) when operation in [:recall, :search, :reflect],
@@ -109,11 +152,10 @@ if Code.ensure_loaded?(Spectre.Stack.Installable) do
     defp valid_argument?({:cue, value}),
       do: is_binary(value) or (is_map(value) and not is_struct(value))
 
-    defp valid_argument?({:relation, value}),
-      do: value in [:supports, :weakens, :contradicts, :related_to, :depends_on, :same_as]
+    defp valid_argument?({:relation, value}), do: value in @relations
 
     defp valid_argument?({:selector, {kind, value}}),
-      do: kind in [:stream, :task] and (is_binary(value) or is_atom(value))
+      do: kind in @selectors and (is_binary(value) or is_atom(value))
 
     defp valid_argument?({:stream, value}), do: is_binary(value) or is_atom(value)
     defp valid_argument?({_, value}), do: is_binary(value) and value != ""

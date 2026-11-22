@@ -1,7 +1,6 @@
 # Release checklist
 
-Use this checklist to prepare matching source and Hex artifacts for
-SpectreMnemonic. Tagging and publication are separate maintainer actions.
+Use this checklist to prepare a SpectreMnemonic release on GitHub.
 
 ## 1. Freeze the release scope
 
@@ -35,7 +34,7 @@ The export writer reads its library version from the OTP application.
 
 - Ensure the release dependency is `{:vettore, "~> 0.3.5"}` with
   `VETTORE_PATH` unset.
-- Ensure Spectre resolves to the supported `~> 0.4.0` line with
+- Ensure Spectre resolves to the supported `~> 0.4.1` line with
   `SPECTRE_PATH` unset.
 - Run `mix deps.get --check-locked` and confirm it does not modify `mix.lock`.
 - Confirm the Vettore 0.3.5 package checksum and precompiled NIF download on
@@ -128,9 +127,6 @@ Review failures rather than weakening a strict gate for the release.
 1. Merge only after all required CI jobs pass on the release commit.
 2. Create the signed or annotated `vX.Y.Z` tag matching `mix.exs`.
 3. Publish GitHub release notes from the matching changelog section.
-4. Verify a fresh GitHub dependency checkout resolves the tag and starts.
+4. Verify a fresh GitHub dependency checkout resolves the documented ref and starts.
 5. Re-run a small remember/recall/export/read smoke test from a consumer app.
 6. Keep the previous tag and migration notes available for rollback.
-
-Do not run `mix hex.publish` unless distribution policy and package metadata
-are intentionally changed in a separately reviewed release.

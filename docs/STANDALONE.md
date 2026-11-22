@@ -29,12 +29,12 @@ Add SpectreMnemonic to your dependencies:
 ```elixir
 def deps do
   [
-    {:spectre_mnemonic, "~> 0.2.0"}
+    {:spectre_mnemonic, github: "elchemista/spectre_mnemonic", branch: "0.2.0"}
   ]
 end
 ```
 
-Spectre is optional. For Stack integration use Spectre `~> 0.4.0`
+Spectre is optional. For Stack integration use Spectre `~> 0.4.1`
 shown in the [current README](../README.md).
 
 Telemetry is also optional. Add `{:telemetry, "~> 1.3"}` in the host when it

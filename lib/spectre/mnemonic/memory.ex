@@ -112,7 +112,7 @@ if Code.ensure_loaded?(Spectre.Instance.Ref) do
         nil ->
           {:ok, configure_store(opts, Map.get(config, :store))}
 
-        runtime when is_atom(runtime) and not is_nil(runtime) ->
+        runtime when is_atom(runtime) or is_pid(runtime) ->
           resolve_stack_engine(runtime, opts, config)
 
         {:via, module, _term} = runtime when is_atom(module) ->
@@ -123,7 +123,7 @@ if Code.ensure_loaded?(Spectre.Instance.Ref) do
       end
     end
 
-    @spec resolve_stack_engine(GenServer.name(), keyword(), map()) ::
+    @spec resolve_stack_engine(Supervisor.supervisor(), keyword(), map()) ::
             {:ok, keyword()} | {:error, term()}
     defp resolve_stack_engine(runtime, opts, config) do
       with owner when is_atom(owner) and not is_nil(owner) <- Map.get(config, :stack_owner),
@@ -134,9 +134,17 @@ if Code.ensure_loaded?(Spectre.Instance.Ref) do
          |> Keyword.put(:engine, engine)
          |> Keyword.drop([:persistent_memory, :stores, :data_root, :embedding, :secret_crypto])}
       else
-        nil -> {:error, :mnemonic_stack_owner_required}
-        {:error, _reason} = error -> error
-        _invalid -> {:error, :mnemonic_stack_owner_required}
+        {:error, {:stack_runtime_not_running, pid}} when is_pid(pid) ->
+          {:error, :mnemonic_stack_runtime_not_running}
+
+        nil ->
+          {:error, :mnemonic_stack_owner_required}
+
+        {:error, _reason} = error ->
+          error
+
+        _invalid ->
+          {:error, :mnemonic_stack_owner_required}
       end
     end
 

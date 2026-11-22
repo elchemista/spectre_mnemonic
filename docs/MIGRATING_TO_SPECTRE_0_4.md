@@ -1,6 +1,6 @@
 # Migrating Mnemonic to Spectre core 0.4
 
-This guide covers integration with Spectre `~> 0.4.0`. Install the compatible
+This guide covers integration with Spectre `~> 0.4.1`. Install the compatible
 package versions shown in the [README](../README.md), then follow the ownership
 and callback changes below. Satellite versions remain independent of core.
 
@@ -8,10 +8,10 @@ and callback changes below. Satellite versions remain independent of core.
 
 | Concern | Existing 0.3 application | Core 0.4 application |
 | --- | --- | --- |
-| Installation | Stack package configuration | Same package registration plus optional `tools/1` descriptor |
+| Installation | Stack package configuration | Same package registration with `Spectre.Integration` |
 | Recognition | Flows and route strategies | Agent keeps declaration-only routes and classifiers |
 | Application behavior | Flow bodies / Instance and Run continuation | `Spectre.Server` callbacks and queued commands |
-| Tool entry | Direct call / Action provider | Generated helper schedules a command; no import from package |
+| Tool entry | Direct call or Action provider | `call_tool/4` schedules a named operation from the Agent's Stack |
 | Results | Immediate value or Invocation resumption | `handle_result(tag, result, ctx)` after worker result acquisition |
 | Effects | Legacy application policies | Automatic AgentServer GAM lifecycle and registered effect adapter |
 | Durability | Legacy Run/Instance projection | Server checkpoint, inbox/outbox and typed portable results |
@@ -23,18 +23,22 @@ workflows explicitly caller-owned. Historical examples remain in
 
 ## Server callbacks
 
-`use Spectre.Server, tools: MyApp.AI` generates helpers from the installed Stack.
-Return the context produced by a helper; the result arrives later through
+Select the Stack with `use Spectre.Agent, stack: MyApp.AI, server: MyApp.Server`.
+Return the context produced by `call_tool/4`. The result arrives later through
 `handle_result/3` using its `on_result:` tag. Keep process handles outside durable
-arguments and assigns. The [core tool guide](https://github.com/elchemista/spectre/blob/0.4.0/docs/STACK_TOOLS.md) defines validation, checkpointing and recovery.
+arguments and assigns. See the [core tool guide](https://github.com/elchemista/spectre/blob/0.4.1/docs/STACK_TOOLS.md).
+
+If you were using the early 0.4 generated `mnemonic/3` helper, replace
+`mnemonic(ctx, {:recall, cue}, on_result: :recalled)` with
+`call_tool(ctx, {:mnemonic, :recall}, %{cue: cue}, on_result: :recalled)`.
+Keep `tools:` on `use Spectre.Server` only when another installed package needs it.
 
 ## Choose automatic or explicit memory
 
-The 0.3 memory port automatically recalled before a turn and persisted committed
-turns. Compatibility defaults retain `automatic: true`. For explicit save
+`automatic: true` recalls before a turn and persists committed turns. For explicit save
 consent, install `automatic: false`: the Engine remains installed, but neither
-automatic recall nor implicit ingestion runs. Use `mnemonic(ctx, {:recall, cue},
-on_result: :recalled)` and bind `remember` explicitly to a host operation.
+automatic recall nor implicit ingestion runs. Use the scoped `:recall` call
+shown above and bind `remember` explicitly to a host GAM operation.
 
 `isolate_by([:subject])` belongs inside the installation block. Passing
 `isolate_by: [:subject]` as an installation option does not declare isolation.
@@ -45,9 +49,9 @@ that compatibility identity.
 
 ## Expanded operation catalogue
 
-The generated helper now exposes nine explicit read operations and thirteen
-host-bindable writes. Start with `mnemonic(ctx, {:search, cue, limit: 5},
-on_result: :found)` for flat active/durable results, and `{:recall, cue}` for a
+The integration exposes nine explicit read operations and thirteen
+host-bindable writes. Start with `call_tool(ctx, {:mnemonic, :search},
+%{cue: cue, options: [limit: 5]}, on_result: :found)` for flat active/durable results, and `:recall` for a
 context packet. See the [operation table and option placement](AGENT_SERVER.md#choosing-a-memory-operation).
 No additional imports or package-specific macros are needed.
 
@@ -59,7 +63,7 @@ instead of bypassing the immutable tool-contract mismatch.
 ## Authenticated partition
 
 The callback's tool request contains the observation, not authority. Configure
-`identity` at AgentServer startup, provide the named Stack runtime and allow the
+`identity` at AgentServer startup, provide the Stack runtime and allow the
 registered memory operation. Spectre freezes the complete authenticated partition
 and normalized arguments in the Candidate. After admission, its registered effect
 adapter reconstructs the same execution identity from that committed material.
@@ -94,7 +98,7 @@ while expecting the same memory corpus.
 1. Pin compatible core and package feature revisions; keep the old dependency
    lockfile available for rollback.
 2. Separate Stack installation, Agent routes and Server callbacks.
-3. Replace legacy flow effects with explicit helper commands/result handlers;
+3. Replace legacy flow effects with scoped `call_tool/4` commands and result handlers;
    retain direct APIs only where caller-owned execution is intentional.
 4. Configure named resources and trusted identity required by the package.
 5. Configure allowed operations and confirmation in AgentServer; use
@@ -110,4 +114,4 @@ while expecting the same memory corpus.
 The same helper works in a mounted Skill Server. Configure GAM on the root;
 the mount's `governed:` references restrict its effect operations. Skills share
 the root Domain while keeping their own state and checkpoints. See the
-[Skill guide](https://github.com/elchemista/spectre/blob/0.4.0/docs/SKILLS.md) for setup and consent routing.
+[Skill guide](https://github.com/elchemista/spectre/blob/0.4.1/docs/SKILLS.md) for setup and consent routing.

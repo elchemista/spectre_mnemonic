@@ -14,9 +14,9 @@ release declarations.
 - Add Apache-2.0 package metadata, source links and explicit distribution files,
   including guides and examples, for release artifact validation.
 
-- Target the Spectre 0.4 Stack contract; satellite package versions remain independent.
-- Register generated Server helpers through `tools/1`, with portable results,
-  explicit cognitive scheduling and host-bound governed effects.
+- Register scoped Server tools through `Spectre.Integration` for Spectre 0.4.1,
+  with portable results and host-bound governed writes. Standalone use requires
+  only Mnemonic and its own dependencies.
 - Document a runnable Stack → Agent → Server setup, with package-specific
   contracts and links to the shared GAM, Skill and recovery guides. Retained
   standalone and Instance/Run APIs remain documented separately.

@@ -10,12 +10,12 @@ Add SpectreMnemonic to your dependencies:
 ```elixir
 def deps do
   [
-    {:spectre_mnemonic, "~> 0.2.0"}
+    {:spectre_mnemonic, github: "elchemista/spectre_mnemonic", branch: "0.2.0"}
   ]
 end
 ```
 
-Spectre is optional for standalone use. For Spectre 0.4 Stack
+Spectre is optional for standalone use. For Spectre 0.4.1 Stack
 integration, use the dependencies in the [README](../README.md).
 
 ## Supervise an Engine
@@ -291,7 +291,7 @@ Immediate persistence and later consolidation can be used independently.
 
 Use the [current Stack → Agent → Server example](../README.md) and
 [core 0.4 migration guide](MIGRATING_TO_SPECTRE_0_4.md). Explicit tools require a
-named Stack runtime. For user-partitioned memory declare `isolate_by([:subject])`
+running Stack runtime. For user-partitioned memory declare `isolate_by([:subject])`
 inside the install block; the host supplies a canonical subject and carries the
 same partition into an admitted save candidate. Use `automatic: false` when
 saving should happen only through an explicit governed command.

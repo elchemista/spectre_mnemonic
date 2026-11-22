@@ -148,7 +148,7 @@ defmodule SpectreMnemonic.StackInstallableTest do
     assert package.id == :mnemonic
     assert package.version == "0.2.0"
     assert package.contract == 1
-    assert package.spectre == "~> 0.4.0"
+    assert package.spectre == "~> 0.4.1"
     assert package.provides == [{:service, :memory}]
     assert package.operations == []
     assert package.actions == []
@@ -486,7 +486,7 @@ defmodule SpectreMnemonic.StackInstallableTest do
              Spectre.Stack.resolve(TestStack, :resource, :memory)
   end
 
-  test "Stack Runtime supervises the Engine and the adapter resolves it by name" do
+  test "Stack Runtime supervises the Engine and the adapter resolves it by name or PID" do
     root =
       Path.join(
         System.tmp_dir!(),
@@ -517,28 +517,20 @@ defmodule SpectreMnemonic.StackInstallableTest do
         meta: %{task_id: "runtime-task"}
       })
 
-    assert {:ok, opts} =
-             Memory.options(Agent,
-               agent: Agent,
-               stack_runtime: runtime_name,
-               input: input,
-               subject: Subject.new("runtime-subject"),
-               flow: :runtime,
-               task: "runtime-task"
-             )
+    for reference <- [runtime_name, runtime] do
+      assert {:ok, opts} =
+               Memory.options(Agent,
+                 agent: Agent,
+                 stack_runtime: reference,
+                 input: input,
+                 subject: Subject.new("runtime-subject"),
+                 flow: :runtime,
+                 task: "runtime-task"
+               )
 
-    assert opts[:engine] == engine
-    refute Keyword.has_key?(opts, :persistent_memory)
-
-    assert {:error, {:invalid_mnemonic_stack_runtime, ^runtime}} =
-             Memory.options(Agent,
-               agent: Agent,
-               stack_runtime: runtime,
-               input: input,
-               subject: Subject.new("runtime-subject"),
-               flow: :runtime,
-               task: "runtime-task"
-             )
+      assert opts[:engine] == engine
+      refute Keyword.has_key?(opts, :persistent_memory)
+    end
   end
 
   test "package erasure adapter plans and erases an Instance Engine partition" do

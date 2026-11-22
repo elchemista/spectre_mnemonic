@@ -5,22 +5,22 @@ structured data and events; recall relevant context, search stored knowledge,
 and connect memories through graphs and optional embeddings.
 
 Use the standalone `SpectreMnemonic` API in any Elixir application. An optional
-integration adds memory tools to [Spectre 0.4](https://github.com/elchemista/spectre).
+integration adds memory tools to [Spectre 0.4.1](https://github.com/elchemista/spectre).
 
 [Standalone quickstart](#use-mnemonic-without-spectre) ·
-[Spectre 0.4 integration](#integrate-with-spectre-04) ·
+[Spectre 0.4.1 integration](#integrate-with-spectre-041) ·
 [Documentation](#documentation)
 
 ## Use Mnemonic without Spectre
 
 ### Install
 
-Add only Mnemonic to your application:
+Add Mnemonic from GitHub:
 
 ```elixir
 defp deps do
   [
-    {:spectre_mnemonic, "~> 0.2.0"}
+    {:spectre_mnemonic, github: "elchemista/spectre_mnemonic", branch: "0.2.0"}
   ]
 end
 ```
@@ -100,21 +100,23 @@ The [standalone guide](docs/STANDALONE.md) covers complete workflows. See
 embeddings and encrypted secrets, and [persistence and operations](docs/PERSISTENCE_AND_OPERATIONS.md)
 for storage adapters, recovery and erasure.
 
-## Integrate with Spectre 0.4
+## Integrate with Spectre 0.4.1
 
 Add Spectre when your application uses its Stack → Agent → Server runtime:
 
 ```elixir
 defp deps do
   [
-    {:spectre, "~> 0.4.0"},
-    {:spectre_mnemonic, "~> 0.2.0"}
+    {:spectre, "~> 0.4.1"},
+    {:spectre_mnemonic, github: "elchemista/spectre_mnemonic", branch: "0.2.0"}
   ]
 end
 ```
 
-The integration module is `Spectre.Mnemonic`; the standalone API remains
-`SpectreMnemonic`. Mnemonic's version is independent of the Spectre core version.
+`Spectre.Mnemonic` is the optional integration module. Mnemonic evolves independently
+of Spectre, and `SpectreMnemonic` is the standalone API. If you add Spectre to an
+existing standalone project, run `mix deps.get` followed by
+`mix deps.compile spectre_mnemonic --force` to build its optional integration.
 
 ![Optional Spectre 0.4 memory integration](docs/assets/readme-architecture.svg)
 
@@ -143,13 +145,13 @@ defmodule MyApp.MemoryAgent do
 end
 
 defmodule MyApp.MemoryServer do
-  use Spectre.Server, tools: MyApp.MemoryAI
+  use Spectre.Server
 
   def handle_flow({:notes, :recall}, input, ctx),
-    do: mnemonic(ctx, {:recall, input.text}, on_result: :recalled)
+    do: call_tool(ctx, {:mnemonic, :recall}, %{cue: input.text}, on_result: :recalled)
 
   def handle_flow({:notes, :remember}, input, ctx),
-    do: mnemonic(ctx, {:remember, input.text}, on_result: :saved)
+    do: call_tool(ctx, {:mnemonic, :remember}, %{observation: input.text}, on_result: :saved)
 
   def handle_result(:recalled, {:ok, packet}, ctx),
     do: respond(ctx, Enum.map_join(packet.moments, "\n", &Map.get(&1, :text, "[locked memory]")))
@@ -161,16 +163,16 @@ defmodule MyApp.MemoryServer do
 end
 ```
 
-`mnemonic/3` is generated from `tools/1`; the package does not export a helper
-that you should import. `automatic: false` removes the automatic recall/persist
-port while retaining the Engine resource and explicit tools. This prevents
-implicit ingestion before your save-consent flow. The compatibility default is
-`automatic: true`; changing it requires reviewing the application's behavior.
+The Agent's Stack provides the tools. `{:mnemonic, :recall}` selects the package
+and operation, and `on_result: :recalled` selects the `handle_result/3` clause.
+`automatic: false` makes recall and saving explicit in this flow. The default
+`automatic: true` also recalls and persists turns through the automatic memory
+adapter. Keep it disabled when the host requires consent before saving.
 
 ### Engine ownership, partition and consent
 
-Supervise `Spectre.Stack.Runtime` with a **stable name**, then supply that name
-to the Server; Spectre passes it to the admitted effect adapter:
+Supervise `Spectre.Stack.Runtime` and supply its registered name or live PID
+to the Server. A stable name lets the Server find the Stack after a restart.
 
 ```elixir
 children = [
@@ -206,9 +208,10 @@ in one VM, but one durable `storage_id` must have only one writer across nodes.
 
 ### More AgentServer operations
 
-Use `{:search, cue, limit: 5}` for ranked hits, `{:recall, cue}` for a context
-packet and `{:reflect, cue}` for source-linked evidence. Put memory options inside
-the operation tuple and Server options such as `on_result:` outside it.
+Use `call_tool(ctx, {:mnemonic, :search}, %{cue: cue, options: [limit: 5]})` for
+ranked hits, `:recall` for a context packet and `:reflect` for source-linked
+evidence. Pass query settings under `options:` in the argument map and the
+Server's `on_result:` separately.
 See the [AgentServer memory guide](docs/AGENT_SERVER.md) for all reads, bound writes,
 portable results and recovery. Reads do not reinforce memory or reveal secrets.
 
@@ -226,15 +229,16 @@ portable results and recovery. Reads do not reinforce memory or reveal secrets.
 - [Historical Instance integration](docs/LEGACY_0_3.md)
 - [Full documentation index](docs/INDEX.md)
 
-The generated `mnemonic` helper also works in [Skill Server callbacks](https://github.com/elchemista/spectre/blob/0.4.0/docs/SKILLS.md).
+The same scoped calls work in Skill Server callbacks.
 Skills share the root's GAM Domain; enable governed operations on the root and
-allow them in the mount's `governed:` references. The
-[core tool guide](https://github.com/elchemista/spectre/blob/0.4.0/docs/STACK_TOOLS.md) covers scheduling and recovery;
-[Managed GAM](https://github.com/elchemista/spectre/blob/0.4.0/docs/MANAGED_GAM.md) covers consent and registered execution.
+allow them in the mount's `governed:` references. See the
+[Skill guide](https://github.com/elchemista/spectre/blob/0.4.1/docs/SKILLS.md),
+[core tool guide](https://github.com/elchemista/spectre/blob/0.4.1/docs/STACK_TOOLS.md),
+and [Managed GAM](https://github.com/elchemista/spectre/blob/0.4.1/docs/MANAGED_GAM.md).
 
 For sibling checkouts, use `path: "../spectre_mnemonic"` and, when integrating,
 `path: "../spectre"`. Package integration tests use `SPECTRE_PATH=../spectre mix test`.
 
 See the [LiveView demo](https://github.com/elchemista/demo_spectre) for an application,
 the [Spectre guides](https://spectre.guide) for articles, and the
-[release audit](https://github.com/elchemista/spectre/blob/0.4.0/docs/RELEASE_0_4.md) for verified revisions.
+[release audit](https://github.com/elchemista/spectre/blob/0.4.1/docs/RELEASE_0_4.md) for verified revisions.
