@@ -5,7 +5,7 @@ end
 defmodule Spectre.Mnemonic.ServerToolTest do
   use SpectreMnemonic.MemoryCase, async: false
 
-  alias Spectre.GAM.Canonical.Value
+  alias Spectre.GAM.Value
   alias Spectre.Mnemonic.Memory, as: MnemonicMemory
   alias Spectre.Mnemonic.ServerTool
   alias Spectre.Mnemonic.ServerToolTest.{Agent, ScopedAgent, Stack}

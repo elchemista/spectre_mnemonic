@@ -1,7 +1,7 @@
 if Code.ensure_loaded?(Spectre.Stack.Installable) do
   defmodule Spectre.Mnemonic.ServerTool.Operations do
     @moduledoc false
-    alias Spectre.GAM.Canonical.Value
+    alias Spectre.GAM.Value
 
     @reads %{
       recall: [:cue],

@@ -33,7 +33,7 @@ if Code.ensure_loaded?(Spectre.Stack.Installable) do
     for authority, evidence, and unresolved-effect responsibilities.
     """
 
-    alias Spectre.Instance.Ref, as: InstanceRef
+    alias Spectre.Server.Ref, as: InstanceRef
     alias Spectre.Integration
     alias Spectre.Mnemonic.Memory, as: MnemonicMemory
     alias Spectre.Mnemonic.ServerTool

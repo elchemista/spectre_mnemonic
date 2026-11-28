@@ -1,4 +1,4 @@
-if Code.ensure_loaded?(Spectre.Instance.Ref) do
+if Code.ensure_loaded?(Spectre.Stack.Installable) do
   defmodule Spectre.Mnemonic.Memory do
     @moduledoc """
     Adapter from Spectre's memory port to the Mnemonic engine selected by Stack.
@@ -383,9 +383,13 @@ if Code.ensure_loaded?(Spectre.Instance.Ref) do
     end
 
     defp dimension(:instance, opts) do
-      case opts |> Keyword.get(:run_metadata) |> field(:instance_ref) do
-        %Spectre.Instance.Ref{} = ref -> {ref.schema_version, ref.key}
-        _missing -> nil
+      case {opts[:agent], opts[:subject]} do
+        {agent, %Subject{} = subject} when is_atom(agent) and not is_nil(agent) ->
+          ref = Spectre.Server.Ref.new(opts[:agent_ref] || agent, subject)
+          {ref.schema_version, ref.key}
+
+        _ ->
+          nil
       end
     end
 

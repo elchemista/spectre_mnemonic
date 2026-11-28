@@ -74,7 +74,7 @@ defmodule SpectreMnemonic.StackInstallableTest do
 
   alias Spectre.AgentRef
   alias Spectre.Input
-  alias Spectre.Instance.Ref, as: InstanceRef
+  alias Spectre.Server.Ref, as: InstanceRef
   alias Spectre.Mnemonic.Extension
   alias Spectre.Mnemonic.Memory
   alias Spectre.Stack.Contract.V1
