@@ -20,7 +20,7 @@ Add Mnemonic from GitHub:
 ```elixir
 defp deps do
   [
-    {:spectre_mnemonic, github: "elchemista/spectre_mnemonic", branch: "main"}
+    {:spectre_mnemonic, github: "elchemista/spectre_mnemonic", tag: "0.2.1"}
   ]
 end
 ```
@@ -108,7 +108,7 @@ Add Spectre when your application uses its Stack → Agent → Server runtime:
 defp deps do
   [
     {:spectre, "~> 0.5.0"},
-    {:spectre_mnemonic, github: "elchemista/spectre_mnemonic", branch: "main"}
+    {:spectre_mnemonic, github: "elchemista/spectre_mnemonic", tag: "0.2.1"}
   ]
 end
 ```

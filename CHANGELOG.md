@@ -2,9 +2,13 @@
 
 All notable changes to Spectre Mnemonic are documented in this file.
 
-The current package and public API version is `0.2.0`. The numbered sections
+The current package and public API version is `0.2.1`. The numbered sections
 below record internal development milestones; they are not published package
 release declarations.
+
+## 0.2.1
+
+- Support Spectre 0.5 and use the AgentServer identity for automatic memory isolation.
 
 ## 0.2.0 — 2026-11-17
 

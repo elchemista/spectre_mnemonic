@@ -3,7 +3,8 @@ defmodule SpectreMnemonic.MixProject do
 
   use Mix.Project
 
-  @version "0.2.0"
+  @version "0.2.1"
+  @source_ref "refs/tags/#{@version}"
   @source_url "https://github.com/elchemista/spectre_mnemonic"
 
   @spec project :: keyword()
@@ -22,7 +23,7 @@ defmodule SpectreMnemonic.MixProject do
       docs: [
         assets: %{"docs/assets" => "docs/assets"},
         main: "readme",
-        source_ref: @version,
+        source_ref: @source_ref,
         extras: [
           "README.md",
           "docs/INDEX.md",
@@ -120,8 +121,8 @@ defmodule SpectreMnemonic.MixProject do
       licenses: ["Apache-2.0"],
       links: %{
         "GitHub" => @source_url,
-        "Documentation" => "#{@source_url}/tree/#{@version}/docs",
-        "Changelog" => "#{@source_url}/blob/#{@version}/CHANGELOG.md"
+        "Documentation" => "#{@source_url}/tree/#{@source_ref}/docs",
+        "Changelog" => "#{@source_url}/blob/#{@source_ref}/CHANGELOG.md"
       },
       files:
         ~w(lib priv docs example mix.exs .formatter.exs README.md CHANGELOG.md RELEASE.md LICENSE)

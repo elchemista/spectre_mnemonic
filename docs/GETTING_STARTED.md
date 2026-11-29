@@ -10,7 +10,7 @@ Add SpectreMnemonic to your dependencies:
 ```elixir
 def deps do
   [
-    {:spectre_mnemonic, github: "elchemista/spectre_mnemonic", branch: "main"}
+    {:spectre_mnemonic, github: "elchemista/spectre_mnemonic", tag: "0.2.1"}
   ]
 end
 ```
