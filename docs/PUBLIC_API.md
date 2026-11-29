@@ -1,7 +1,7 @@
 # Spectre Mnemonic public API — 0.2.0
 
 This file is the normative public API manifest for Spectre Mnemonic `0.2.0`.
-The optional Stack integration targets Spectre core `~> 0.4.1`.
+The optional Stack integration targets Spectre core `~> 0.5.0`.
 See installation in the [README](../README.md).
 For task-oriented explanations and examples, start with the
 [API guide](API_GUIDE.md); use this manifest to determine compatibility.
@@ -183,7 +183,7 @@ host dependencies.
 - `SpectreMnemonic.Secrets.Crypto.Adapter`
   - callbacks: `decrypt/3`, `encrypt/3`, `shred/2` (optional)
 
-## Core 0.4.1 Server tools
+## Core 0.5 Server tools
 
 The Stack Installable `integration/1` callback registers scoped operations for
 `call_tool/4`. Native direct APIs keep their existing contracts. AgentServer

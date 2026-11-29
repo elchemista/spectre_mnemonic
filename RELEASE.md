@@ -34,7 +34,7 @@ The export writer reads its library version from the OTP application.
 
 - Ensure the release dependency is `{:vettore, "~> 0.3.5"}` with
   `VETTORE_PATH` unset.
-- Ensure Spectre resolves to the supported `~> 0.4.1` line with
+- Ensure Spectre resolves to the supported `~> 0.5.0` line with
   `SPECTRE_PATH` unset.
 - Run `mix deps.get --check-locked` and confirm it does not modify `mix.lock`.
 - Confirm the Vettore 0.3.5 package checksum and precompiled NIF download on

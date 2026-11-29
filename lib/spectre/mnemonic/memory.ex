@@ -10,7 +10,13 @@ if Code.ensure_loaded?(Spectre.Stack.Installable) do
     records contain dimension names and outcomes, never subjects or content.
     """
 
+    alias Spectre.AgentRef
+    alias Spectre.Input
     alias Spectre.Mnemonic.ServerTool
+    alias Spectre.Result
+    alias Spectre.Server.Ref, as: ServerRef
+    alias Spectre.Stack.Runtime, as: StackRuntime
+    alias Spectre.Subject
 
     @spec recall(term(), keyword()) :: {:ok, term()} | {:error, term()}
     def recall(cue, opts) when is_list(opts) do
@@ -32,12 +38,6 @@ if Code.ensure_loaded?(Spectre.Stack.Installable) do
       end
     end
 
-    alias Spectre.AgentRef
-    alias Spectre.Input
-    alias Spectre.Result
-    alias Spectre.Stack.Runtime, as: StackRuntime
-    alias Spectre.Subject
-
     @spec remember(term(), keyword()) :: {:ok, term()} | {:error, term()}
     def remember(payload, opts) when is_list(opts) do
       with {:ok, agent} <- agent(opts),
@@ -52,10 +52,8 @@ if Code.ensure_loaded?(Spectre.Stack.Installable) do
     @doc """
     Persists a committed Spectre turn through the explicit memory callback.
 
-    The four-argument callback keeps Run continuation data separate from the
-    memory engine. Mnemonic receives the committed logical turn only after each
-    `advance/2` or `resume/3`, and runtime handles are resolved from `opts` for
-    that call rather than retained in `Spectre.Run`.
+    Mnemonic receives the committed logical turn from AgentServer. The callback
+    resolves runtime handles from `opts` for that call.
     """
     @spec remember(Input.t(), Result.t(), module(), keyword()) ::
             {:ok, term()} | {:error, term()}
@@ -90,7 +88,7 @@ if Code.ensure_loaded?(Spectre.Stack.Installable) do
         options =
           config
           |> Map.get(:options, [])
-          |> Keyword.merge(runtime_opts)
+          |> Keyword.merge(server_identity_options(runtime_opts))
 
         with {:ok, options} <- normalize_agent_ref(options, agent),
              {:ok, options} <- normalize_subject(options, dimensions),
@@ -103,6 +101,16 @@ if Code.ensure_loaded?(Spectre.Stack.Installable) do
 
           configure_runtime_engine(options, config)
         end
+      end
+    end
+
+    defp server_identity_options(opts) do
+      case {Keyword.get(opts, :spectre_server), Keyword.get(opts, :identity)} do
+        {true, identity} when is_map(identity) ->
+          Keyword.merge(opts, Keyword.new(Map.take(identity, [:subject, :conversation, :task])))
+
+        _other ->
+          opts
       end
     end
 
@@ -385,7 +393,7 @@ if Code.ensure_loaded?(Spectre.Stack.Installable) do
     defp dimension(:instance, opts) do
       case {opts[:agent], opts[:subject]} do
         {agent, %Subject{} = subject} when is_atom(agent) and not is_nil(agent) ->
-          ref = Spectre.Server.Ref.new(opts[:agent_ref] || agent, subject)
+          ref = ServerRef.new(opts[:agent_ref] || agent, subject)
           {ref.schema_version, ref.key}
 
         _ ->

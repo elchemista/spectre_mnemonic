@@ -8,22 +8,21 @@ defmodule SpectreMnemonic.SpectreAgentMemoryE2ETest.Stack do
   end
 end
 
-defmodule SpectreMnemonic.SpectreAgentMemoryE2ETest.Handler do
+defmodule SpectreMnemonic.SpectreAgentMemoryE2ETest.Conversation do
   @moduledoc false
-  @behaviour Spectre.Turn.Handler
-
-  alias Spectre.Turn.Handler.Reply
-  alias SpectreMnemonic.Recall.Packet
+  use Spectre.Server
 
   @email ~r/[A-Z0-9._%+\-]+@[A-Z0-9.\-]+\.[A-Z]{2,}/iu
   @reference ~r/\b[A-Z]{2,10}-\d+\b/u
 
   @impl true
-  def handle_turn(request, opts) do
-    send(Keyword.fetch!(opts, :test_pid), {:agent_recalled, request.input.text, request.memory})
+  def init(test_pid, ctx), do: {:ok, put_private(ctx, :test_pid, test_pid)}
 
-    response = answer(request.input.text, memory_text(request.memory))
-    {:reply, Reply.new(response)}
+  @impl true
+  def handle_flow({:conversation, :message}, input, ctx) do
+    send(get_private(ctx, :test_pid), {:agent_recalled, input.text, ctx.memory})
+
+    respond(ctx, answer(input.text, memory_text(ctx.memory)))
   end
 
   defp answer(question, memory) do
@@ -100,8 +99,8 @@ defmodule SpectreMnemonic.SpectreAgentMemoryE2ETest.Handler do
     end
   end
 
-  defp memory_text(%Packet{} = packet) do
-    Enum.map_join(packet.moments, "\n", & &1.text)
+  defp memory_text(%{moments: moments}) do
+    Enum.map_join(moments, "\n", & &1.text)
   end
 
   defp memory_text(_memory), do: ""
@@ -110,16 +109,20 @@ end
 defmodule SpectreMnemonic.SpectreAgentMemoryE2ETest.Agent do
   @moduledoc false
 
-  use Spectre.Agent, stack: SpectreMnemonic.SpectreAgentMemoryE2ETest.Stack
-  turn_handler(SpectreMnemonic.SpectreAgentMemoryE2ETest.Handler)
+  use Spectre.Agent,
+    stack: SpectreMnemonic.SpectreAgentMemoryE2ETest.Stack,
+    server: SpectreMnemonic.SpectreAgentMemoryE2ETest.Conversation
+
+  flow :conversation do
+    on(:message, regex: ~r/.+/)
+  end
 end
 
 defmodule SpectreMnemonic.SpectreAgentMemoryE2ETest do
   use SpectreMnemonic.MemoryCase
 
+  alias Spectre.Server
   alias Spectre.Subject
-  alias Spectre.Turn
-  alias SpectreMnemonic.Recall.Packet
   alias SpectreMnemonic.SpectreAgentMemoryE2ETest.Agent
 
   @email "alice.rossi@example.com"
@@ -127,11 +130,28 @@ defmodule SpectreMnemonic.SpectreAgentMemoryE2ETest do
   @owner "Marta Bianchi"
   @embedding_model "Xenova/bge-small-en-v1.5"
 
+  setup do
+    handler = {__MODULE__, make_ref()}
+
+    :ok =
+      :telemetry.attach(
+        handler,
+        [:spectre_mnemonic, :remember, :stop],
+        &__MODULE__.memory_persisted/4,
+        self()
+      )
+
+    on_exit(fn -> :telemetry.detach(handler) end)
+  end
+
+  def memory_persisted(_event, _measurements, metadata, test_pid),
+    do: send(test_pid, {:memory_persisted, metadata.outcome})
+
   test "a real Spectre agent remembers facts, references and prior questions" do
-    assert Version.match?(Spectre.version(), "~> 0.4.1")
+    assert Version.match?(Spectre.version(), "~> 0.5.0")
 
     subject = Subject.new("alice-account")
-    base_opts = [subject: subject, test_pid: self(), memory_persist_failure: :error]
+    base_opts = [subject: subject]
 
     {acknowledgement, initial_recall} =
       turn(
@@ -195,17 +215,13 @@ defmodule SpectreMnemonic.SpectreAgentMemoryE2ETest do
     assert {"I will remember it.", _recall} =
              turn("Remember that my primary email address is #{@email}.",
                subject: alice,
-               conversation_id: "alice-session",
-               test_pid: self(),
-               memory_persist_failure: :error
+               conversation_id: "alice-session"
              )
 
     {answer, recall} =
       turn("Which email address did I give you?",
         subject: bob,
-        conversation_id: "bob-session",
-        test_pid: self(),
-        memory_persist_failure: :error
+        conversation_id: "bob-session"
       )
 
     assert answer == "I do not have that information."
@@ -225,25 +241,21 @@ defmodule SpectreMnemonic.SpectreAgentMemoryE2ETest do
     assert {"I will remember it.", _recall} =
              turn("Remember that password reset notifications must be sent to #{@email}.",
                subject: subject,
-               conversation_id: "profile-session",
-               test_pid: self(),
-               memory_persist_failure: :error
+               conversation_id: "profile-session"
              )
 
     {answer, recall} =
       turn("Where should account recovery messages be delivered?",
         subject: subject,
-        conversation_id: "recovery-session",
-        test_pid: self(),
-        memory_persist_failure: :error
+        conversation_id: "recovery-session"
       )
 
     assert answer == "Your primary email is #{@email}."
     assert recalled?(recall, @email)
-    assert is_binary(recall.query_context.vector)
+    refute Map.has_key?(recall.query_context, :vector)
 
     remembered = Enum.find(recall.moments, &String.contains?(&1.text, @email))
-    assert is_binary(remembered.vector)
+    refute Map.has_key?(remembered, :vector)
 
     query_keywords = MapSet.new(recall.query_context.keywords)
     memory_keywords = MapSet.new(remembered.keywords)
@@ -251,12 +263,27 @@ defmodule SpectreMnemonic.SpectreAgentMemoryE2ETest do
   end
 
   defp turn(input, opts) do
-    assert {:ok, %Turn{observable: {:reply, reply, _ref}}} = Spectre.turn(Agent, input, opts)
-    assert_receive {:agent_recalled, ^input, %Packet{} = recalled}, 2_000
+    id = make_ref()
+
+    identity = %{
+      subject: Keyword.fetch!(opts, :subject).id,
+      conversation: Keyword.fetch!(opts, :conversation_id)
+    }
+
+    server =
+      start_supervised!(
+        {Server, id: id, agent: Agent, consumer: self(), identity: identity, init_arg: self()}
+      )
+
+    assert {:ok, interaction} = Server.input(server, input)
+    assert_receive {:agent_recalled, ^input, %{moments: _} = recalled}, 2_000
+    assert_receive {Server, ^server, {:response, ^interaction, reply, _meta}}, 2_000
+    assert_receive {:memory_persisted, :ok}, 2_000
+    stop_supervised!(id)
     {reply, recalled}
   end
 
-  defp recalled?(%Packet{} = packet, expected) do
-    Enum.any?(packet.moments, &String.contains?(&1.text, expected))
+  defp recalled?(%{moments: moments}, expected) do
+    Enum.any?(moments, &String.contains?(&1.text, expected))
   end
 end

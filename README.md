@@ -5,10 +5,10 @@ structured data and events; recall relevant context, search stored knowledge,
 and connect memories through graphs and optional embeddings.
 
 Use the standalone `SpectreMnemonic` API in any Elixir application. An optional
-integration adds memory tools to [Spectre 0.4.1](https://github.com/elchemista/spectre).
+integration adds memory tools to [Spectre 0.5](https://github.com/elchemista/spectre).
 
 [Standalone quickstart](#use-mnemonic-without-spectre) ·
-[Spectre 0.4.1 integration](#integrate-with-spectre-041) ·
+[Spectre 0.5 integration](#integrate-with-spectre-05) ·
 [Documentation](#documentation)
 
 ## Use Mnemonic without Spectre
@@ -20,7 +20,7 @@ Add Mnemonic from GitHub:
 ```elixir
 defp deps do
   [
-    {:spectre_mnemonic, github: "elchemista/spectre_mnemonic", branch: "0.2.0"}
+    {:spectre_mnemonic, github: "elchemista/spectre_mnemonic", branch: "main"}
   ]
 end
 ```
@@ -100,15 +100,15 @@ The [standalone guide](docs/STANDALONE.md) covers complete workflows. See
 embeddings and encrypted secrets, and [persistence and operations](docs/PERSISTENCE_AND_OPERATIONS.md)
 for storage adapters, recovery and erasure.
 
-## Integrate with Spectre 0.4.1
+## Integrate with Spectre 0.5
 
 Add Spectre when your application uses its Stack → Agent → Server runtime:
 
 ```elixir
 defp deps do
   [
-    {:spectre, "~> 0.4.1"},
-    {:spectre_mnemonic, github: "elchemista/spectre_mnemonic", branch: "0.2.0"}
+    {:spectre, "~> 0.5.0"},
+    {:spectre_mnemonic, github: "elchemista/spectre_mnemonic", branch: "main"}
   ]
 end
 ```
@@ -118,7 +118,7 @@ of Spectre, and `SpectreMnemonic` is the standalone API. If you add Spectre to a
 existing standalone project, run `mix deps.get` followed by
 `mix deps.compile spectre_mnemonic --force` to build its optional integration.
 
-![Optional Spectre 0.4 memory integration](docs/assets/readme-architecture.svg)
+![Optional Spectre memory integration](docs/assets/readme-architecture.svg)
 
 [Diagram source](docs/assets/readme-architecture.mmd).
 
@@ -232,9 +232,9 @@ portable results and recovery. Reads do not reinforce memory or reveal secrets.
 The same scoped calls work in Skill Server callbacks.
 Skills share the root's GAM Domain; enable governed operations on the root and
 allow them in the mount's `governed:` references. See the
-[Skill guide](https://github.com/elchemista/spectre/blob/0.4.1/docs/SKILLS.md),
-[core tool guide](https://github.com/elchemista/spectre/blob/0.4.1/docs/STACK_TOOLS.md),
-and [Managed GAM](https://github.com/elchemista/spectre/blob/0.4.1/docs/MANAGED_GAM.md).
+[Activity guide](https://github.com/elchemista/spectre/blob/main/docs/ACTIVITY_MOUNTS.md),
+[core tool guide](https://github.com/elchemista/spectre/blob/main/docs/STACK_TOOLS.md),
+and [Managed GAM](https://github.com/elchemista/spectre/blob/main/docs/MANAGED_GAM.md).
 
 For sibling checkouts, use `path: "../spectre_mnemonic"` and, when integrating,
 `path: "../spectre"`. Package integration tests use `SPECTRE_PATH=../spectre mix test`.

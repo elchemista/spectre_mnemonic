@@ -33,11 +33,11 @@ if Code.ensure_loaded?(Spectre.Stack.Installable) do
     for authority, evidence, and unresolved-effect responsibilities.
     """
 
-    alias Spectre.Server.Ref, as: InstanceRef
     alias Spectre.Integration
     alias Spectre.Mnemonic.Memory, as: MnemonicMemory
     alias Spectre.Mnemonic.ServerTool
     alias Spectre.Mnemonic.ServerTool.Operations
+    alias Spectre.Server.Ref, as: InstanceRef
     alias Spectre.Stack.DSL
     alias SpectreMnemonic.Engine.Context, as: EngineContext
     alias SpectreMnemonic.Erasure.Report, as: ErasureReport
@@ -50,7 +50,7 @@ if Code.ensure_loaded?(Spectre.Stack.Installable) do
       id: :mnemonic,
       version: "0.2.0",
       contract: 1,
-      spectre: "~> 0.4.1",
+      spectre: "~> 0.5.0",
       provides: [{:service, :memory}],
       requires: [],
       conflicts: [],

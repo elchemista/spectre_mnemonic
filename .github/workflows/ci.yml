@@ -1,6 +1,8 @@
 name: CI
 
 on:
+  push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
@@ -71,7 +73,7 @@ jobs:
         run: mix test
 
       - name: Verify published Spectre dependency
-        run: mix deps | grep -E '^\* spectre 0\.4\.[0-9]+ \(Hex package\)'
+        run: mix deps | grep -E '^\* spectre 0\.5\.[0-9]+ \(Hex package\)'
 
       - name: Run local demonstration
         run: mix run --no-start example/demo.exs

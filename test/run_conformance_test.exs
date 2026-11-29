@@ -8,24 +8,38 @@ defmodule SpectreMnemonic.RunConformanceTest.Stack do
   end
 end
 
-defmodule SpectreMnemonic.RunConformanceTest.Handler do
+defmodule SpectreMnemonic.RunConformanceTest.Server do
   @moduledoc false
-  @behaviour Spectre.Turn.Handler
-
-  alias Spectre.Turn.Handler.Reply
+  use Spectre.Server
 
   @impl true
-  def handle_turn(request, opts) do
-    send(Keyword.fetch!(opts, :test_pid), {:mnemonic_recalled, request.memory})
-    {:reply, Reply.new("memory re-resolved")}
+  def handle_call({:observe, observer}, _from, ctx) do
+    {:reply, :ok, ctx |> assign(:checkpoint_marker, "saved") |> put_private(:observer, observer)}
   end
+
+  def handle_call(:observer, _from, ctx), do: {:reply, get_private(ctx, :observer), ctx}
+
+  @impl true
+  def handle_flow({:memory, :probe}, _input, ctx) do
+    send(get_private(ctx, :observer), {:mnemonic_recalled, ctx.memory})
+    ctx
+  end
+
+  def handle_flow(flow, input, ctx), do: super(flow, input, ctx)
 end
 
 defmodule SpectreMnemonic.RunConformanceTest.Agent do
   @moduledoc false
 
-  use Spectre.Agent, stack: SpectreMnemonic.RunConformanceTest.Stack
-  turn_handler(SpectreMnemonic.RunConformanceTest.Handler)
+  use Spectre.Agent,
+    stack: SpectreMnemonic.RunConformanceTest.Stack,
+    server: SpectreMnemonic.RunConformanceTest.Server
+
+  router(strategies: [:regex])
+
+  flow :memory do
+    on(:probe, regex: ~r/^probe memory$/)
+  end
 end
 
 defmodule SpectreMnemonic.RunConformanceTest do
@@ -38,51 +52,61 @@ defmodule SpectreMnemonic.RunConformanceTest do
   alias Spectre.Mnemonic.Memory
   alias Spectre.Result
   alias Spectre.Route
-  alias Spectre.Run
-  alias Spectre.Runtime
+  alias Spectre.Server
+  alias Spectre.Server.Store.Disk
   alias Spectre.State
   alias SpectreMnemonic.RunConformanceTest.Agent
 
-  test "restored Runs re-resolve memory and never checkpoint the recalled value or runtime handles" do
+  @tag :tmp_dir
+  test "a restored AgentServer recalls fresh memory and keeps it out of its checkpoint", %{
+    tmp_dir: dir
+  } do
     namespace = "spectre_mnemonic_test"
-    marker = "memory-after-checkpoint-#{System.unique_integer([:positive])}"
+    conversation = unique_stream("memory-checkpoint")
+    cue = "probe memory"
+    marker = "#{cue} with #{unique_stream("private-token")}"
+    store = start_supervised!({Disk, path: Path.join(dir, "checkpoints")})
+    key = "memory"
 
-    assert {:continue, run} =
-             Runtime.start(Agent, marker,
-               namespace: namespace,
-               conversation_id: "conversation-1"
-             )
+    opts = [
+      agent: Agent,
+      checkpoint: {store, key},
+      gam: [storage: {:disk, Path.join(dir, "gam")}],
+      identity: %{subject: "memory-checkpoint", conversation: conversation},
+      namespace: namespace,
+      conversation_id: conversation
+    ]
 
-    assert {:ok, checkpoint} = Run.checkpoint(run)
-    assert {:ok, restored} = Run.restore(checkpoint)
-    assert restored.id == run.id
-    refute Map.has_key?(restored.metadata, :memory)
+    assert {:ok, first} = Server.start_link(opts)
+    assert :ok = GenServer.call(first, {:observe, self()})
+    assert :ok = GenServer.stop(first)
 
-    assert {:ok, _packet} =
+    assert {:ok, %{value: before}} = Disk.fetch(store, key)
+
+    assert {:ok, %{assigns: %{checkpoint_marker: "saved"}}} =
+             Server.Checkpoint.decode_snapshot(before)
+
+    assert {:ok, _} =
              SpectreMnemonic.remember(marker,
                namespace: namespace,
-               stream: :run_conformance,
-               scope:
-                 {:spectre,
-                  [
-                    agent: Agent,
-                    conversation: "conversation-1"
-                  ]},
+               scope: {:spectre, [agent: Agent, conversation: conversation]},
                persist?: false
              )
 
-    assert {:boundary, %{kind: :reply}, advanced} =
-             Runtime.advance(restored,
-               namespace: namespace,
-               conversation_id: "conversation-1",
-               test_pid: self()
-             )
+    restored = start_supervised!({Server, opts})
+    assert Server.status(restored).assigns == %{checkpoint_marker: "saved"}
+    assert GenServer.call(restored, :observer) == nil
+    assert :ok = GenServer.call(restored, {:observe, self()})
+    assert {:ok, %{revision: restored_revision}} = Disk.fetch(store, key)
+    assert {:ok, _interaction} = Server.input(restored, cue)
+    assert_receive {:mnemonic_recalled, %{query_context: %{text: ^cue}, moments: moments}}, 2_000
+    assert Enum.any?(moments, &String.contains?(&1.text, marker))
 
-    assert advanced.id == restored.id
-
-    assert_receive {:mnemonic_recalled, %SpectreMnemonic.Recall.Packet{} = recalled}, 2_000
-    assert recalled.query_context.text == marker
-    assert Enum.any?(recalled.moments, &String.contains?(&1.text, marker))
+    assert GenServer.call(restored, :observer) == self()
+    assert {:ok, %{revision: recall_revision, value: after_recall}} = Disk.fetch(store, key)
+    assert recall_revision > restored_revision
+    assert {:ok, snapshot} = Server.Checkpoint.decode_snapshot(after_recall)
+    assert :binary.match(:erlang.term_to_binary(snapshot), marker) == :nomatch
   end
 
   test "the committed-turn callback records a durable logical projection" do
@@ -191,7 +215,7 @@ defmodule SpectreMnemonic.RunConformanceTest do
            }
   end
 
-  test "legacy payload projection is durable and missing Agent context fails closed" do
+  test "payload projection is durable and missing Agent context fails closed" do
     input = Input.new("legacy input")
 
     payload = %{

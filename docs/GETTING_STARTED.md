@@ -10,12 +10,12 @@ Add SpectreMnemonic to your dependencies:
 ```elixir
 def deps do
   [
-    {:spectre_mnemonic, github: "elchemista/spectre_mnemonic", branch: "0.2.0"}
+    {:spectre_mnemonic, github: "elchemista/spectre_mnemonic", branch: "main"}
   ]
 end
 ```
 
-Spectre is optional for standalone use. For Spectre 0.4.1 Stack
+Spectre is optional for standalone use. For Spectre 0.5 Stack
 integration, use the dependencies in the [README](../README.md).
 
 ## Supervise an Engine

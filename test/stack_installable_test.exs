@@ -19,54 +19,20 @@ defmodule SpectreMnemonic.StackInstallableTest.Agent do
   use Spectre.Agent, stack: SpectreMnemonic.StackInstallableTest.Stack
 end
 
-defmodule SpectreMnemonic.StackInstallableTest.InstanceStack do
+defmodule SpectreMnemonic.StackInstallableTest.PartitionStack do
   @moduledoc false
 
-  use Spectre.Stack, id: :mnemonic_instance_contract_stack
+  use Spectre.Stack, id: :mnemonic_partition_contract_stack
 
   install Spectre.Mnemonic, namespace: :support do
     isolate_by([:instance])
   end
 end
 
-defmodule SpectreMnemonic.StackInstallableTest.InstanceAgent do
+defmodule SpectreMnemonic.StackInstallableTest.PartitionAgent do
   @moduledoc false
 
-  use Spectre.Agent, stack: SpectreMnemonic.StackInstallableTest.InstanceStack
-end
-
-if Code.ensure_loaded?(Spectre.Stack.PackageData) do
-  defmodule SpectreMnemonic.StackInstallableTest.CheckpointStore do
-    @moduledoc false
-
-    @behaviour Spectre.Instance.CheckpointStore
-
-    alias Spectre.Instance.Erasure.Status
-
-    @impl true
-    def erase(ref, request, opts) do
-      server = Keyword.fetch!(opts, :server)
-
-      Agent.get_and_update(server, fn entries ->
-        case Map.get(entries, ref.key) do
-          {:erased, _status} ->
-            {{:ok, :already_erased}, entries}
-
-          nil ->
-            {:ok, status} = Status.from_request(request, request.requested_at)
-            {{:ok, :erased}, Map.put(entries, ref.key, {:erased, status})}
-        end
-      end)
-    end
-
-    @impl true
-    def erasure_status(ref, opts) do
-      case Agent.get(Keyword.fetch!(opts, :server), &Map.get(&1, ref.key)) do
-        {:erased, status} -> {:ok, status}
-        nil -> :not_erased
-      end
-    end
-  end
+  use Spectre.Agent, stack: SpectreMnemonic.StackInstallableTest.PartitionStack
 end
 
 defmodule SpectreMnemonic.StackInstallableTest do
@@ -74,16 +40,16 @@ defmodule SpectreMnemonic.StackInstallableTest do
 
   alias Spectre.AgentRef
   alias Spectre.Input
-  alias Spectre.Server.Ref, as: InstanceRef
   alias Spectre.Mnemonic.Extension
   alias Spectre.Mnemonic.Memory
+  alias Spectre.Server.Ref, as: ServerRef
   alias Spectre.Stack.Contract.V1
   alias Spectre.Stack.Definition
   alias Spectre.Stack.Installable
   alias Spectre.State
   alias Spectre.Subject
   alias SpectreMnemonic.StackInstallableTest.Agent
-  alias SpectreMnemonic.StackInstallableTest.InstanceAgent
+  alias SpectreMnemonic.StackInstallableTest.PartitionAgent
   alias SpectreMnemonic.StackInstallableTest.Stack, as: TestStack
   alias SpectreMnemonic.StackInstallableTest.Store
 
@@ -121,7 +87,7 @@ defmodule SpectreMnemonic.StackInstallableTest do
     assert {:error, {:invalid_mnemonic_instance_ref, :invalid}} =
              Spectre.Mnemonic.erase_instance(:invalid)
 
-    instance = InstanceRef.new(InstanceAgent, Subject.new("invalid-options"))
+    instance = ServerRef.new(PartitionAgent, Subject.new("invalid-options"))
 
     for opts <- [:invalid, [:not_keyword]] do
       assert {:error, :invalid_mnemonic_erasure_options} =
@@ -148,7 +114,7 @@ defmodule SpectreMnemonic.StackInstallableTest do
     assert package.id == :mnemonic
     assert package.version == "0.2.0"
     assert package.contract == 1
-    assert package.spectre == "~> 0.4.1"
+    assert package.spectre == "~> 0.5.0"
     assert package.provides == [{:service, :memory}]
     assert package.operations == []
     assert package.actions == []
@@ -297,7 +263,7 @@ defmodule SpectreMnemonic.StackInstallableTest do
     refute other_subject_opts[:scope] == telegram_opts[:scope]
   end
 
-  test "AgentRef and the current input conversation isolate Instance memory" do
+  test "AgentRef and the current input conversation isolate AgentServer memory" do
     subject = Subject.new("account-42")
     first_ref = AgentRef.new(Agent, id: "logical-agent-one")
     second_ref = AgentRef.new(Agent, id: "logical-agent-two")
@@ -356,7 +322,7 @@ defmodule SpectreMnemonic.StackInstallableTest do
     refute first_opts[:scope] == second_agent_opts[:scope]
   end
 
-  test "authoritative Instance AgentRef rejects caller partition overrides" do
+  test "authoritative AgentRef rejects caller partition overrides" do
     authoritative = AgentRef.new(Agent, id: "authoritative-agent")
     supplied = AgentRef.new(Agent, id: "caller-override")
 
@@ -378,38 +344,40 @@ defmodule SpectreMnemonic.StackInstallableTest do
              )
   end
 
-  test "instance isolation is stable across Definition and Stack source hint changes" do
+  test "AgentServer partition is stable across Definition and Stack source hint changes" do
     subject = Subject.new("account-42")
 
     old_agent_ref =
       AgentRef.from_id("stable-agent",
-        definition: InstanceAgent,
+        definition: PartitionAgent,
         version: 1,
         stack_digest: String.duplicate("a", 64)
       )
 
     new_agent_ref =
       AgentRef.from_id("stable-agent",
-        definition: InstanceAgent,
+        definition: PartitionAgent,
         version: 2,
         stack_digest: String.duplicate("b", 64)
       )
 
-    old_instance = InstanceRef.new(old_agent_ref, subject)
-    new_instance = InstanceRef.new(new_agent_ref, subject)
+    old_instance = ServerRef.new(old_agent_ref, subject)
+    new_instance = ServerRef.new(new_agent_ref, subject)
 
     assert old_instance.key == new_instance.key
 
     assert {:ok, old_opts} =
-             Memory.options(InstanceAgent,
-               agent: InstanceAgent,
-               run_metadata: %{instance_ref: old_instance}
+             Memory.options(PartitionAgent,
+               agent: PartitionAgent,
+               subject: subject,
+               agent_ref: old_agent_ref
              )
 
     assert {:ok, new_opts} =
-             Memory.options(InstanceAgent,
-               agent: InstanceAgent,
-               run_metadata: %{instance_ref: new_instance}
+             Memory.options(PartitionAgent,
+               agent: PartitionAgent,
+               subject: subject,
+               agent_ref: new_agent_ref
              )
 
     assert old_opts[:scope] == new_opts[:scope]
@@ -418,31 +386,33 @@ defmodule SpectreMnemonic.StackInstallableTest do
              {:spectre, [instance: {old_instance.schema_version, old_instance.key}]}
   end
 
-  test "instance isolation separates Subjects and fails closed without an Instance Ref" do
-    first = InstanceRef.new(InstanceAgent, Subject.new("account-42"))
-    second = InstanceRef.new(InstanceAgent, Subject.new("account-99"))
+  test "AgentServer partitions separate Subjects and require an explicit Subject" do
+    first = ServerRef.new(PartitionAgent, Subject.new("account-42"))
+    second = ServerRef.new(PartitionAgent, Subject.new("account-99"))
 
     assert {:ok, first_opts} =
-             Memory.options(InstanceAgent,
-               agent: InstanceAgent,
-               run_metadata: %{instance_ref: first}
+             Memory.options(PartitionAgent,
+               agent: PartitionAgent,
+               subject: first.subject,
+               agent_ref: first.agent_ref
              )
 
     assert {:ok, second_opts} =
-             Memory.options(InstanceAgent,
-               agent: InstanceAgent,
-               run_metadata: %{instance_ref: second}
+             Memory.options(PartitionAgent,
+               agent: PartitionAgent,
+               subject: second.subject,
+               agent_ref: second.agent_ref
              )
 
     refute first_opts[:scope] == second_opts[:scope]
 
     assert {:error, {:mnemonic_isolation_dimension_required, :instance}} =
-             Memory.options(InstanceAgent, agent: InstanceAgent)
+             Memory.options(PartitionAgent, agent: PartitionAgent)
 
     assert {:error, {:mnemonic_isolation_dimension_required, :instance}} =
-             Memory.options(InstanceAgent,
-               agent: InstanceAgent,
-               run_metadata: %{agent_ref: AgentRef.new(InstanceAgent)}
+             Memory.options(PartitionAgent,
+               agent: PartitionAgent,
+               run_metadata: %{agent_ref: AgentRef.new(PartitionAgent)}
              )
   end
 
@@ -533,7 +503,7 @@ defmodule SpectreMnemonic.StackInstallableTest do
     end
   end
 
-  test "package erasure adapter plans and erases an Instance Engine partition" do
+  test "package erasure adapter plans and erases an AgentServer Engine partition" do
     root =
       Path.join(
         System.tmp_dir!(),
@@ -548,7 +518,7 @@ defmodule SpectreMnemonic.StackInstallableTest do
         start:
           {Spectre.Stack.Runtime, :start_link,
            [
-             SpectreMnemonic.StackInstallableTest.InstanceStack,
+             SpectreMnemonic.StackInstallableTest.PartitionStack,
              [name: runtime_name, packages: [mnemonic: [data_root: root]]]
            ]},
         type: :supervisor
@@ -556,13 +526,14 @@ defmodule SpectreMnemonic.StackInstallableTest do
 
     on_exit(fn -> File.rm_rf(root) end)
 
-    instance = InstanceRef.new(InstanceAgent, Subject.new("erasure-subject"))
+    instance = ServerRef.new(PartitionAgent, Subject.new("erasure-subject"))
 
     assert {:ok, memory_opts} =
-             Memory.options(InstanceAgent,
-               agent: InstanceAgent,
+             Memory.options(PartitionAgent,
+               agent: PartitionAgent,
                stack_runtime: runtime_name,
-               run_metadata: %{instance_ref: instance}
+               subject: instance.subject,
+               agent_ref: instance.agent_ref
              )
 
     assert {:ok, _memory} =
@@ -589,106 +560,42 @@ defmodule SpectreMnemonic.StackInstallableTest do
              )
   end
 
-  if Code.ensure_loaded?(Spectre.Stack.PackageData) do
-    test "Spectre erasure coordinator includes and verifies Mnemonic package data" do
-      root =
-        Path.join(
-          System.tmp_dir!(),
-          "mnemonic-spectre-erasure-#{System.unique_integer([:positive])}"
-        )
-
-      runtime_name = __MODULE__.CoordinatedErasureRuntime
-
-      _runtime =
-        start_supervised!(
-          {Spectre.Stack.Runtime,
-           stack: SpectreMnemonic.StackInstallableTest.InstanceStack,
-           name: runtime_name,
-           packages: [mnemonic: [data_root: root]]}
-        )
-
-      checkpoint_server =
-        start_supervised!(
-          Supervisor.child_spec({Elixir.Agent, fn -> %{} end}, id: :mnemonic_checkpoint_store)
-        )
-
-      on_exit(fn -> File.rm_rf(root) end)
-
-      instance = InstanceRef.new(InstanceAgent, Subject.new("coordinated-erasure-subject"))
-
-      assert {:ok, memory_opts} =
-               Memory.options(InstanceAgent,
-                 agent: InstanceAgent,
-                 stack_runtime: runtime_name,
-                 run_metadata: %{instance_ref: instance}
-               )
-
-      assert {:ok, _memory} =
-               SpectreMnemonic.remember(
-                 "package data erased by the Spectre coordinator",
-                 Keyword.put(memory_opts, :persist?, true)
-               )
-
-      checkpoint =
-        {SpectreMnemonic.StackInstallableTest.CheckpointStore, server: checkpoint_server}
-
-      assert {:ok, plan} =
-               Spectre.Privacy.erasure_plan(instance, instance.subject,
-                 checkpoint_store: checkpoint,
-                 stack_runtime: runtime_name
-               )
-
-      assert plan.ready
-      assert plan.components.package_data.status == :ready
-      assert plan.components.package_data.package_count == 1
-
-      assert {:ok, proof} =
-               Spectre.erase_instance(instance, instance.subject,
-                 checkpoint_store: checkpoint,
-                 stack_runtime: runtime_name,
-                 confirm: instance.key
-               )
-
-      assert proof.outcome == :erased
-      assert proof.components.package_data.outcome == :erased
-      assert proof.components.package_data.package_count == 1
-
-      assert {:error, :partition_erased} =
-               SpectreMnemonic.remember(
-                 "erasure remains sealed",
-                 Keyword.put(memory_opts, :persist?, true)
-               )
-    end
-  end
-
-  test "logical Run identity yields stable operation ids and missing Run ids use UUIDv7" do
-    instance = InstanceRef.new(InstanceAgent, Subject.new("operation-subject"))
+  test "logical operation identity gives stable operation IDs and missing IDs use UUIDv7" do
+    instance = ServerRef.new(PartitionAgent, Subject.new("operation-subject"))
 
     assert {:ok, first} =
-             Memory.options(InstanceAgent,
-               agent: InstanceAgent,
-               run_metadata: %{instance_ref: instance, run_id: "run-42", step_id: "step-7"}
+             Memory.options(PartitionAgent,
+               agent: PartitionAgent,
+               subject: instance.subject,
+               agent_ref: instance.agent_ref,
+               run_id: "run-42",
+               step_id: "step-7"
              )
 
     assert {:ok, retry} =
-             Memory.options(InstanceAgent,
-               agent: InstanceAgent,
-               run_metadata: %{instance_ref: instance, run_id: "run-42", step_id: "step-7"}
+             Memory.options(PartitionAgent,
+               agent: PartitionAgent,
+               subject: instance.subject,
+               agent_ref: instance.agent_ref,
+               run_id: "run-42",
+               step_id: "step-7"
              )
 
     assert first[:operation_id] == retry[:operation_id]
     assert String.starts_with?(first[:operation_id], "spectre-op-")
 
     assert {:ok, generated_a} =
-             Memory.options(InstanceAgent,
-               agent: InstanceAgent,
-               run_metadata: %{instance_ref: instance}
+             Memory.options(PartitionAgent,
+               agent: PartitionAgent,
+               subject: instance.subject,
+               agent_ref: instance.agent_ref
              )
 
     assert {:ok, generated_b} =
-             Memory.options(InstanceAgent,
-               agent: InstanceAgent,
-               run_metadata: %{instance_ref: instance}
+             Memory.options(PartitionAgent,
+               agent: PartitionAgent,
+               subject: instance.subject,
+               agent_ref: instance.agent_ref
              )
 
     refute generated_a[:operation_id] == generated_b[:operation_id]
