@@ -88,7 +88,8 @@ if Code.ensure_loaded?(Spectre.Stack.Installable) do
         options =
           config
           |> Map.get(:options, [])
-          |> Keyword.merge(server_identity_options(runtime_opts))
+          |> Keyword.merge(runtime_opts)
+          |> server_identity_options()
 
         with {:ok, options} <- normalize_agent_ref(options, agent),
              {:ok, options} <- normalize_subject(options, dimensions),
@@ -104,13 +105,23 @@ if Code.ensure_loaded?(Spectre.Stack.Installable) do
       end
     end
 
-    defp server_identity_options(opts) do
-      case {Keyword.get(opts, :spectre_server), Keyword.get(opts, :identity)} do
-        {true, identity} when is_map(identity) ->
-          Keyword.merge(opts, Keyword.new(Map.take(identity, [:subject, :conversation, :task])))
+    # Direct adapter callers can also request a portable reply. Only Server
+    # contexts carry an identity key, including an empty map for anonymous use.
+    defp server_identity?(opts),
+      do: opts[:spectre_server] == true and Keyword.has_key?(opts, :identity)
 
-        _other ->
-          opts
+    defp server_identity_options(opts) do
+      if server_identity?(opts) do
+        identity = if is_map(opts[:identity]), do: opts[:identity], else: %{}
+
+        # Missing identity fields must also shadow installation and caller defaults.
+        Keyword.merge(opts,
+          subject: identity[:subject],
+          conversation: identity[:conversation],
+          task: identity[:task]
+        )
+      else
+        opts
       end
     end
 
@@ -373,21 +384,17 @@ if Code.ensure_loaded?(Spectre.Stack.Installable) do
       do: opts |> Keyword.fetch!(:subject) |> Subject.key()
 
     defp dimension(:conversation, opts) do
-      Keyword.get(opts, :conversation) ||
-        Keyword.get(opts, :origin_conversation_id) ||
-        opts
-        |> input()
-        |> source_value(:conversation_id) ||
-        Keyword.get(opts, :conversation_id) ||
-        opts
-        |> Keyword.get(:state)
-        |> field(:conversation_id)
+      if server_identity?(opts),
+        do: opts[:conversation],
+        else: standalone_conversation(opts)
     end
 
     defp dimension(:flow, opts), do: Keyword.get(opts, :flow)
 
     defp dimension(:task, opts) do
-      Keyword.get(opts, :task) || input_meta(opts, :task_id)
+      if server_identity?(opts),
+        do: opts[:task],
+        else: opts[:task] || input_meta(opts, :task_id)
     end
 
     defp dimension(:instance, opts) do
@@ -399,6 +406,18 @@ if Code.ensure_loaded?(Spectre.Stack.Installable) do
         _ ->
           nil
       end
+    end
+
+    defp standalone_conversation(opts) do
+      Keyword.get(opts, :conversation) ||
+        Keyword.get(opts, :origin_conversation_id) ||
+        opts
+        |> input()
+        |> source_value(:conversation_id) ||
+        Keyword.get(opts, :conversation_id) ||
+        opts
+        |> Keyword.get(:state)
+        |> field(:conversation_id)
     end
 
     @spec normalize_subject(keyword(), [atom()]) :: {:ok, keyword()} | {:error, term()}

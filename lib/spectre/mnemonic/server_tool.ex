@@ -1,7 +1,7 @@
 if Code.ensure_loaded?(Spectre.Stack.Installable) do
   defmodule Spectre.Mnemonic.ServerTool do
     @moduledoc """
-    Explicit memory tools for the Spectre 0.4.1 Server.
+    Explicit memory tools for the Spectre 0.5 Server.
 
     Reads are cognitive and do not reinforce memory or reveal secrets. Writes
     are exposed only with an explicit Stack host
@@ -118,10 +118,9 @@ if Code.ensure_loaded?(Spectre.Stack.Installable) do
         [
           agent: context.agent,
           input: Map.get(context, :input),
-          subject: Map.get(identity, :subject),
-          conversation: Map.get(identity, :conversation),
-          flow: Map.get(context, :current_flow),
-          task: Map.get(identity, :task)
+          spectre_server: true,
+          identity: identity || %{},
+          flow: Map.get(context, :current_flow)
         ]
         |> Enum.reject(fn {_key, value} -> is_nil(value) end)
 

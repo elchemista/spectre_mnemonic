@@ -10,7 +10,7 @@ Add SpectreMnemonic to your dependencies:
 ```elixir
 def deps do
   [
-    {:spectre_mnemonic, github: "elchemista/spectre_mnemonic", tag: "0.2.1"}
+    {:spectre_mnemonic, github: "elchemista/spectre_mnemonic", tag: "0.2.2"}
   ]
 end
 ```
@@ -287,10 +287,10 @@ Immediate persistence and later consolidation can be used independently.
 | Only observations | `search_observations/2` | observation records |
 | Only curated mental models | `search_mental_models/2` | mental-model records |
 
-## Spectre core 0.4 AgentServer integration
+## Spectre core 0.5 AgentServer integration
 
 Use the [current Stack → Agent → Server example](../README.md) and
-[core 0.4 migration guide](MIGRATING_TO_SPECTRE_0_4.md). Explicit tools require a
+[core 0.5 migration guide](MIGRATING_TO_SPECTRE_0_4.md). Explicit tools require a
 running Stack runtime. For user-partitioned memory declare `isolate_by([:subject])`
 inside the install block; the host supplies a canonical subject and carries the
 same partition into an admitted save candidate. Use `automatic: false` when

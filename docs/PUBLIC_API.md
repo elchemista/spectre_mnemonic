@@ -1,6 +1,6 @@
-# Spectre Mnemonic public API — 0.2.1
+# Spectre Mnemonic public API — 0.2.2
 
-This file is the normative public API manifest for Spectre Mnemonic `0.2.1`.
+This file is the normative public API manifest for Spectre Mnemonic `0.2.2`.
 The optional Stack integration targets Spectre core `~> 0.5.0`.
 See installation in the [README](../README.md).
 For task-oriented explanations and examples, start with the
@@ -16,7 +16,7 @@ public. Modules with no callable row expose only their documented module,
 type, and struct contract.
 
 `SpectreMnemonic.Export.read/1,2` and `stream/1,2` decode and verify detached
-`.mnemonic` exports. Version `0.2.1` exposes no `.mnemonic` import or live-memory
+`.mnemonic` exports. Version `0.2.2` exposes no `.mnemonic` import or live-memory
 restore callable; persistent runtime recovery remains the responsibility of the
 configured store replay path.
 

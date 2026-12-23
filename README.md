@@ -20,7 +20,7 @@ Add Mnemonic from GitHub:
 ```elixir
 defp deps do
   [
-    {:spectre_mnemonic, github: "elchemista/spectre_mnemonic", tag: "0.2.1"}
+    {:spectre_mnemonic, github: "elchemista/spectre_mnemonic", tag: "0.2.2"}
   ]
 end
 ```
@@ -108,7 +108,7 @@ Add Spectre when your application uses its Stack → Agent → Server runtime:
 defp deps do
   [
     {:spectre, "~> 0.5.0"},
-    {:spectre_mnemonic, github: "elchemista/spectre_mnemonic", tag: "0.2.1"}
+    {:spectre_mnemonic, github: "elchemista/spectre_mnemonic", tag: "0.2.2"}
   ]
 end
 ```
@@ -224,13 +224,13 @@ portable results and recovery. Reads do not reinforce memory or reveal secrets.
 - [Persistence, operations and erasure](docs/PERSISTENCE_AND_OPERATIONS.md)
 - [Public API contract](docs/PUBLIC_API.md)
 - [Engine 0.2 migration](docs/MIGRATING_TO_0_2.md)
-- [Spectre 0.4 AgentServer integration](docs/AGENT_SERVER.md)
+- [Spectre 0.5 AgentServer integration](docs/AGENT_SERVER.md)
 - [Migration from Spectre core 0.3](docs/MIGRATING_TO_SPECTRE_0_4.md)
 - [Historical Instance integration](docs/LEGACY_0_3.md)
 - [Full documentation index](docs/INDEX.md)
 
-The same scoped calls work in Skill Server callbacks.
-Skills share the root's GAM Domain; enable governed operations on the root and
+The same scoped calls work in Activity Server callbacks.
+Activities share the root's GAM Domain; enable governed operations on the root and
 allow them in the mount's `governed:` references. See the
 [Activity guide](https://github.com/elchemista/spectre/blob/main/docs/ACTIVITY_MOUNTS.md),
 [core tool guide](https://github.com/elchemista/spectre/blob/main/docs/STACK_TOOLS.md),
@@ -241,4 +241,4 @@ For sibling checkouts, use `path: "../spectre_mnemonic"` and, when integrating,
 
 See the [LiveView demo](https://github.com/elchemista/demo_spectre) for an application,
 the [Spectre guides](https://spectre.guide) for articles, and the
-[release audit](https://github.com/elchemista/spectre/blob/0.4.1/docs/RELEASE_0_4.md) for verified revisions.
+[release audit](https://github.com/elchemista/spectre/blob/main/docs/RELEASE_0_4.md) for verified revisions.

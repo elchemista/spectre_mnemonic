@@ -112,9 +112,11 @@ defmodule SpectreMnemonic.StackInstallableTest do
   test "publishes the versioned Mnemonic Stack contract" do
     assert {:ok, package} = V1.verify_installable(Spectre.Mnemonic)
     assert package.id == :mnemonic
-    assert package.version == "0.2.1"
+    assert package.version == "0.2.2"
     assert package.contract == 1
     assert package.spectre == "~> 0.5.0"
+    assert Version.match?("0.5.3", package.spectre)
+    assert package.version == Mix.Project.config()[:version]
     assert package.provides == [{:service, :memory}]
     assert package.operations == []
     assert package.actions == []
@@ -169,6 +171,36 @@ defmodule SpectreMnemonic.StackInstallableTest do
     assert get_in(opts, [:persistent_memory, :stores]) == [
              [id: :spectre_stack, adapter: Store, role: :primary]
            ]
+  end
+
+  test "Server isolation uses only authenticated identity for subject, conversation and task" do
+    input = Input.new(%{text: "test", meta: %{task_id: "untrusted"}})
+    identity = %{subject: "alice", conversation: "one", task: "task"}
+
+    options = [
+      spectre_server: true,
+      input: input,
+      flow: :support,
+      agent: Agent,
+      subject: "fallback",
+      conversation: "fallback",
+      task: "fallback"
+    ]
+
+    assert {:ok, opts} = Memory.options(Agent, [identity: identity] ++ options)
+    assert opts[:subject_id] == "alice"
+    assert opts[:conversation] == "one"
+    assert opts[:task] == "task"
+
+    assert {:error, :mnemonic_canonical_subject_required} =
+             Memory.options(Agent, [identity: %{}] ++ options)
+
+    for field <- [:task, :conversation] do
+      partial = Map.delete(identity, field)
+
+      assert {:error, {:mnemonic_isolation_dimension_required, ^field}} =
+               Memory.options(Agent, [identity: partial] ++ options)
+    end
   end
 
   test "subject isolation fails closed instead of inferring Input.Source.actor_id" do

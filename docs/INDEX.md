@@ -1,8 +1,8 @@
 # Mnemonic documentation
 
-Start with the current README for core 0.4; legacy examples are explicitly separated.
+Start with the current README for core 0.5; legacy examples are explicitly separated.
 
-- [Current 0.4 overview and example](../README.md)
+- [Current 0.5 overview and example](../README.md)
 - [AgentServer reads, writes and results](AGENT_SERVER.md)
 - [Migration from core 0.3](MIGRATING_TO_SPECTRE_0_4.md)
 - [Standalone APIs and workflows](STANDALONE.md)

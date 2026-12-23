@@ -178,6 +178,15 @@ defmodule Spectre.Mnemonic.ServerToolOperationsTest do
 
     assert {:error, :mnemonic_canonical_subject_required} =
              read(:search, %{cue: "Elixir"}, %{context | identity: %{}})
+
+    fallback = %{
+      context
+      | identity: %{},
+        options: Keyword.put(context.options, :subject, "alice")
+    }
+
+    assert {:error, :mnemonic_canonical_subject_required} =
+             read(:search, %{cue: "Elixir"}, fallback)
   end
 
   test "governed learning, models, observations, links and maintenance use the same partition", %{

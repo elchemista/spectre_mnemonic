@@ -57,7 +57,7 @@ native structs. Configure embedding providers on the Engine to test vector
 retrieval quality; lexical retrieval also works without a provider.
 
 All write tools require an explicit installation binding, an allowed GAM operation and,
-when used in a Skill, a matching `governed:` allowance:
+when used in an Activity, a matching `governed:` allowance:
 
 ```elixir
 install Spectre.Mnemonic, automatic: false,
@@ -117,9 +117,13 @@ an uncertain write must be reconciled, not blindly retried. The Server owns
 pending consent, expiry/resumption and result delivery; the Engine owns memory.
 
 
-## Skills and recovery
+For Server use, supply each configured `:subject`, `:conversation` and `:task`
+partition through the authenticated `identity:` map. Missing partitions reject
+the operation. Input metadata and fallback options cannot supply these values.
 
-Use the same Stack and scoped calls in a Skill Server. Enable bound writes in root
+## Activities and recovery
+
+Use the same Stack and scoped calls in an Activity Server. Enable bound writes in root
 `gam.operations` and the mount's `governed:` references. Configure identity and
 the shared Stack runtime on the root; a mount does not create a second Engine
 or GAM Domain. See the [core Activity guide](https://github.com/elchemista/spectre/blob/main/docs/ACTIVITY_MOUNTS.md).

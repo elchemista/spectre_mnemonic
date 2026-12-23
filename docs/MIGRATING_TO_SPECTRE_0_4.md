@@ -1,12 +1,12 @@
-# Migrating Mnemonic to Spectre core 0.4
+# Migrating Mnemonic to Spectre core 0.5
 
-This guide covers integration with Spectre `~> 0.4.1`. Install the compatible
+This guide covers integration with Spectre `~> 0.5.0`. Install the compatible
 package versions shown in the [README](../README.md), then follow the ownership
 and callback changes below. Satellite versions remain independent of core.
 
 ## What changes from core 0.3
 
-| Concern | Existing 0.3 application | Core 0.4 application |
+| Concern | Existing 0.3 application | Core 0.5 application |
 | --- | --- | --- |
 | Installation | Stack package configuration | Same package registration with `Spectre.Integration` |
 | Recognition | Flows and route strategies | Agent keeps declaration-only routes and classifiers |
@@ -26,7 +26,7 @@ workflows explicitly caller-owned. Historical examples remain in
 Select the Stack with `use Spectre.Agent, stack: MyApp.AI, server: MyApp.Server`.
 Return the context produced by `call_tool/4`. The result arrives later through
 `handle_result/3` using its `on_result:` tag. Keep process handles outside durable
-arguments and assigns. See the [core tool guide](https://github.com/elchemista/spectre/blob/0.4.1/docs/STACK_TOOLS.md).
+arguments and assigns. See the [core tool guide](https://github.com/elchemista/spectre/blob/main/docs/STACK_TOOLS.md).
 
 If you were using the early 0.4 generated `mnemonic/3` helper, replace
 `mnemonic(ctx, {:recall, cue}, on_result: :recalled)` with
@@ -109,9 +109,9 @@ while expecting the same memory corpus.
 7. Review checkpoint/installation changes explicitly; never replay a potentially
    executed effect just to work around a migration error.
 
-## Reusable Skill servers
+## Reusable Activity servers
 
-The same helper works in a mounted Skill Server. Configure GAM on the root;
-the mount's `governed:` references restrict its effect operations. Skills share
+The same helper works in a mounted Activity Server. Configure GAM on the root;
+the mount's `governed:` references restrict its effect operations. Activities share
 the root Domain while keeping their own state and checkpoints. See the
-[Skill guide](https://github.com/elchemista/spectre/blob/0.4.1/docs/SKILLS.md) for setup and consent routing.
+[Activity guide](https://github.com/elchemista/spectre/blob/main/docs/ACTIVITY_MOUNTS.md) for setup and consent routing.

@@ -3,7 +3,7 @@ defmodule SpectreMnemonic.MixProject do
 
   use Mix.Project
 
-  @version "0.2.1"
+  @version "0.2.2"
   @source_ref "refs/tags/#{@version}"
   @source_url "https://github.com/elchemista/spectre_mnemonic"
 
@@ -16,7 +16,7 @@ defmodule SpectreMnemonic.MixProject do
       package: package(),
       elixir: "~> 1.19",
       start_permanent: Mix.env() == :prod,
-      test_ignore_filters: [~r|^test/fixtures/|],
+      test_ignore_filters: [~r|^test/fixtures/|, ~r|^test/support/.*\.ex$|],
       deps: deps(),
       description: description(),
       dialyzer: [plt_add_apps: [:mix]],

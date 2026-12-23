@@ -2,9 +2,15 @@
 
 All notable changes to Spectre Mnemonic are documented in this file.
 
-The current package and public API version is `0.2.1`. The numbered sections
+The current package and public API version is `0.2.2`. The numbered sections
 below record internal development milestones; they are not published package
 release declarations.
+
+## 0.2.2
+
+- Require configured Server partitions to come from the authenticated identity
+  on both automatic memory and explicit tool calls. Keep standalone scope resolution.
+- Align the Stack and migration guides with Spectre 0.5.x and test the 0.5.3 contract.
 
 ## 0.2.1
 

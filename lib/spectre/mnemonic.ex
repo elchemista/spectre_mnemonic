@@ -1,7 +1,7 @@
 if Code.ensure_loaded?(Spectre.Stack.Installable) do
   defmodule Spectre.Mnemonic do
     @moduledoc """
-    Stack installation and supervised memory resources for Spectre core 0.4.1.
+    Stack installation and supervised memory resources for Spectre core 0.5.
 
     Install Mnemonic in a Stack, select it on the Agent, and return supervised
     memory operations from the Server through `Spectre.Server.call_tool/4`.
@@ -48,7 +48,7 @@ if Code.ensure_loaded?(Spectre.Stack.Installable) do
 
     use Spectre.Stack.Installable,
       id: :mnemonic,
-      version: "0.2.1",
+      version: "0.2.2",
       contract: 1,
       spectre: "~> 0.5.0",
       provides: [{:service, :memory}],
