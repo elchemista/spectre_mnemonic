@@ -108,7 +108,7 @@ Add Spectre when your application uses its Stack → Agent → Server runtime:
 ```elixir
 defp deps do
   [
-    {:spectre, "~> 0.5.0"},
+    {:spectre, "~> 0.5.4"},
     {:spectre_mnemonic, github: "elchemista/spectre_mnemonic", tag: "0.2.3"}
   ]
 end
@@ -237,8 +237,8 @@ allow them in the mount's `governed:` references. See the
 [core tool guide](https://github.com/elchemista/spectre/blob/main/docs/STACK_TOOLS.md),
 and [Managed GAM](https://github.com/elchemista/spectre/blob/main/docs/MANAGED_GAM.md).
 
-For sibling checkouts, use `path: "../spectre_mnemonic"` and, when integrating,
-`path: "../spectre"`. Package integration tests use `SPECTRE_PATH=../spectre mix test`.
+Run `mix deps.get --check-locked` and `mix test` to test against Spectre 0.5.4
+from Hex. Set `SPECTRE_PATH=../spectre` only to test a sibling checkout.
 
 See the [LiveView demo](https://github.com/elchemista/demo_spectre) for an application,
 the [Spectre guides](https://spectre.guide) for articles, and the

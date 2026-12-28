@@ -116,6 +116,7 @@ defmodule SpectreMnemonic.StackInstallableTest do
     assert package.contract == 1
     assert package.spectre == "~> 0.5.0"
     assert Version.match?("0.5.3", package.spectre)
+    assert Version.match?(Spectre.version(), package.spectre)
     assert package.version == Mix.Project.config()[:version]
     assert package.provides == [{:service, :memory}]
     assert package.operations == []
