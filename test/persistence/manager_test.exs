@@ -980,7 +980,8 @@ defmodule SpectreMnemonic.Persistence.ManagerTest do
   end
 
   test "built-in adapter capabilities describe sql document and object styles" do
-    assert :fulltext_search in Postgres.capabilities([])
+    assert :replay_fold in Postgres.capabilities([])
+    refute :fulltext_search in Postgres.capabilities([])
     assert :search in Mongo.capabilities([])
     assert :artifact_blob in S3.capabilities([])
     refute :search in S3.capabilities([])

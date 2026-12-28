@@ -11,6 +11,7 @@ Start with the current README for core 0.5; legacy examples are explicitly separ
 - [Engine 0.2 migration](MIGRATING_TO_0_2.md)
 - [Memory guide](MEMORY_GUIDE.md)
 - [Retrieval and knowledge](RETRIEVAL_AND_KNOWLEDGE.md)
+- [Storage, PostgreSQL and retention](STORAGE_AND_RETENTION.md)
 - [Persistence and operations](PERSISTENCE_AND_OPERATIONS.md)
 - [Privacy and erasure](PRIVACY_AND_GDPR.md)
 - [Changelog](../CHANGELOG.md)

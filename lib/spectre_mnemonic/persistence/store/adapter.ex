@@ -37,6 +37,8 @@ defmodule SpectreMnemonic.Persistence.Store.Adapter do
               {:ok, map()} | {:error, term()}
   @callback erase_partition(binary(), term(), MapSet.t({atom(), binary()}), keyword()) ::
               {:ok, term()} | {:error, term()}
+  @callback erase_records(binary(), term(), MapSet.t(binary()), keyword()) ::
+              :ok | {:error, term()}
   @callback verify_erased(binary(), term(), MapSet.t({atom(), binary()}), keyword()) ::
               :ok | {:error, term()}
   @callback capabilities(keyword()) :: [capability()]
@@ -48,7 +50,8 @@ defmodule SpectreMnemonic.Persistence.Store.Adapter do
   @callback health(keyword()) :: {:ok, map()} | {:error, term()}
   @callback classify_retry(term()) :: :retryable | :permanent | :unknown
 
-  @optional_callbacks replay: 1,
+  @optional_callbacks erase_records: 4,
+                      replay: 1,
                       replay_fold: 3,
                       get: 3,
                       search: 2,

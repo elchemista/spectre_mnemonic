@@ -2,9 +2,17 @@
 
 All notable changes to Spectre Mnemonic are documented in this file.
 
-The current package and public API version is `0.2.2`. The numbered sections
+The current package and public API version is `0.2.3`. The numbered sections
 below record internal development milestones; they are not published package
 release declarations.
+
+## 0.2.3
+
+- Configure volatile Engines, File or native PostgreSQL through Spectre Stack or standalone options.
+- Add an Ecto migration generator and read-only PostgreSQL doctor. SQL dependencies stay in the host.
+- Support per-Engine TTL, scheduled order summaries, selective erasure and partition previews.
+- Scope deduplication and batch visibility to the owning partition and publish committed batches to the durable index.
+- See [Storage and retention](docs/STORAGE_AND_RETENTION.md) for configuration and upgrade notes.
 
 ## 0.2.2
 

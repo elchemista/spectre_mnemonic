@@ -136,10 +136,16 @@ defmodule SpectreMnemonic.Intake do
            {:ok, packet} <- dispatch_memory(memory, opts),
            :ok <- commit_batch(opts),
            :ok <- BatchVisibility.publish(opts) do
+        enforce_bounds(packet, opts)
         {:ok, packet}
       end
     end)
   end
+
+  defp enforce_bounds(%Packet{root: root}, opts) when not is_nil(root),
+    do: Focus.enforce_hot_bounds(root, opts)
+
+  defp enforce_bounds(_packet, _opts), do: :ok
 
   @spec batch_options(Memory.t(), keyword()) :: keyword()
   defp batch_options(%Memory{result: nil, secret?: true}, opts),
@@ -877,6 +883,9 @@ defmodule SpectreMnemonic.Intake do
         |> Keyword.take([
           :engine_ref,
           :engine_internal?,
+          :group,
+          :retention_deadline,
+          :ttl,
           :engine_namespace,
           :storage_id,
           :namespace,
@@ -1178,6 +1187,9 @@ defmodule SpectreMnemonic.Intake do
     |> Keyword.take([
       :engine_ref,
       :engine_internal?,
+      :group,
+      :retention_deadline,
+      :ttl,
       :engine_namespace,
       :storage_id,
       :namespace,

@@ -46,6 +46,7 @@ defmodule SpectreMnemonic.Persistence.Manager do
   alias SpectreMnemonic.Persistence.Runtime, as: PersistenceRuntime
   alias SpectreMnemonic.Persistence.Store.Record
   alias SpectreMnemonic.Persistence.Writer
+  alias SpectreMnemonic.Retention.Expiry
   alias SpectreMnemonic.SearchResult
   alias SpectreMnemonic.Telemetry
 
@@ -462,8 +463,13 @@ defmodule SpectreMnemonic.Persistence.Manager do
   @spec write_call(term(), keyword(), timeout()) :: term()
   defp write_call(request, opts, timeout) do
     case resolve_engine_ref(opts) do
-      {:ok, ref} -> PrimaryWriter.call(ref, request, timeout, opts)
-      {:error, _reason} = error -> error
+      {:ok, ref} ->
+        if opts[:storage] == :memory,
+          do: PersistenceRuntime.call(ref, request, timeout),
+          else: PrimaryWriter.call(ref, request, timeout, opts)
+
+      {:error, _reason} = error ->
+        error
     end
   end
 
@@ -545,9 +551,11 @@ defmodule SpectreMnemonic.Persistence.Manager do
         ) ::
           {{:ok, map()} | {:error, term()}, manager_state()}
   defp persist_deduped(record, cfg, config_key, digest, dedupe, state, opts) do
-    case Map.get(dedupe, record.dedupe_key) do
+    case Map.get(dedupe, Dedupe.cache_record_key(record)) do
       {^digest, _dedupe_reference} ->
-        previous_record = Dedupe.lookup(state, config_key, record.dedupe_key) || record
+        previous_record =
+          Dedupe.lookup(state, config_key, Dedupe.cache_record_key(record)) || record
+
         reply = {:ok, Receipt.build(previous_record, [], true)}
         {reply, state}
 
@@ -574,6 +582,7 @@ defmodule SpectreMnemonic.Persistence.Manager do
   defp persist_and_remember(record, cfg, config_key, digest, dedupe, state, opts) do
     case persist(record, cfg, opts) do
       {:ok, _result} = reply ->
+        :ok = Expiry.track(record, opts)
         {reply, Dedupe.remember(state, config_key, record, digest, dedupe)}
 
       {:error, _reason} = error ->
@@ -784,7 +793,7 @@ defmodule SpectreMnemonic.Persistence.Manager do
 
   defp find_record([store | rest], family, id, opts) do
     if function_exported?(store.adapter, :get, 3) do
-      safe_store_get(store, family, id)
+      safe_store_get(%{store | opts: Keyword.put(store.opts, :scope, opts[:scope])}, family, id)
       |> find_record_result(rest, family, id, opts)
     else
       find_record(rest, family, id, opts)

@@ -74,7 +74,7 @@ if Code.ensure_loaded?(Spectre.Stack.Installable) do
     end
 
     defp write(operation, values, opts) do
-      result = call(operation, values, Keyword.put(opts, :persist?, true))
+      result = call(operation, values, opts)
 
       case project(operation, result) do
         {:ok, projected} -> projected

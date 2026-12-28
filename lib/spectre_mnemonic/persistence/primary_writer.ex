@@ -35,6 +35,13 @@ defmodule SpectreMnemonic.Persistence.PrimaryWriter do
   end
 
   @doc false
+  def reset(ref) do
+    case Registry.lookup(@registry, {:primary_writer, ref}) do
+      [{pid, _}] -> GenServer.call(pid, :reset)
+      [] -> :ok
+    end
+  end
+
   @spec reset_all :: :ok
   def reset_all do
     @registry

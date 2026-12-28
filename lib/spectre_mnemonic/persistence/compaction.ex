@@ -10,6 +10,7 @@ defmodule SpectreMnemonic.Persistence.Compaction do
   alias SpectreMnemonic.Persistence.Store.File, as: StoreFile
   alias SpectreMnemonic.Persistence.Store.Record
   alias SpectreMnemonic.Persistence.Writer
+  alias SpectreMnemonic.Retention.Expiry
   alias SpectreMnemonic.Telemetry
 
   @type store :: Config.store()
@@ -114,7 +115,14 @@ defmodule SpectreMnemonic.Persistence.Compaction do
 
   defp replay_semantic_compact(store, config, opts) do
     with records <- Replay.records([store]),
-         selected <- select_records(records, config, opts),
+         eligible <-
+           Enum.filter(
+             records,
+             &(is_nil(&1.metadata[:memory_group]) and
+                 Expiry.visible?(&1, opts))
+           ),
+         selected <- select_records(eligible, config, opts),
+         opts <- Expiry.inherit(opts, selected),
          input <- semantic_input(store, selected, config, opts),
          {:ok, output} <- run_adapter(input, config, opts),
          {:ok, plan} <- normalize_output(output, selected, opts),

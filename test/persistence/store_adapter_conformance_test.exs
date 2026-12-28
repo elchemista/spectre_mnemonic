@@ -35,7 +35,9 @@ defmodule SpectreMnemonic.Persistence.StoreAdapterConformanceTest do
   end
 
   test "placeholder adapters are explicitly non-conformant" do
-    for adapter <- [Postgres, Mongo, S3] do
+    assert {:ok, _} = Conformance.audit(Postgres)
+
+    for adapter <- [Mongo, S3] do
       assert {:ok, %Contract{placeholder?: true, conformant?: false}} =
                Adapter.describe(adapter)
 

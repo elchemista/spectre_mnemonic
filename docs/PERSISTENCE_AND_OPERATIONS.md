@@ -67,7 +67,8 @@ classification, transactional capability, and maximum batch size.
   SpectreMnemonic.Persistence.Store.Conformance.audit(MyApp.Store)
 ~~~
 
-The bundled Postgres, Mongo, and S3 modules remain explicit non-conformant
+The [PostgreSQL adapter and native retention](STORAGE_AND_RETENTION.md) ship in 0.2.3.
+The bundled Mongo and S3 modules remain explicit non-conformant
 placeholders. They must not be treated as complete adapters until they provide
 the callbacks and pass the shared behavioural suite.
 

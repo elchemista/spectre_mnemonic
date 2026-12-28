@@ -21,6 +21,9 @@ defmodule SpectreMnemonic.Active.BatchVisibility do
   end
 
   @doc false
+  def writing?, do: is_binary(Process.get(@context_key))
+
+  @doc false
   @spec publish(keyword()) :: :ok | {:error, term()}
   def publish(opts) when is_list(opts) do
     case Keyword.get(opts, :batch_id) do

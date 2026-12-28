@@ -10,6 +10,7 @@ defmodule SpectreMnemonic.Engine.Config do
 
   alias SpectreMnemonic.Embedding.Space
   alias SpectreMnemonic.Engine.Ref
+  alias SpectreMnemonic.Engine.Storage
   alias SpectreMnemonic.Persistence.Store.File, as: FileStore
 
   @default_limits %{
@@ -54,6 +55,10 @@ defmodule SpectreMnemonic.Engine.Config do
     :scheduler,
     :name,
     :legacy?,
+    :storage,
+    :persist_by_default?,
+    :ttl,
+    :retention,
     :projection_shards,
     :brute_force_threshold,
     limits: @default_limits
@@ -72,6 +77,10 @@ defmodule SpectreMnemonic.Engine.Config do
           scheduler: term(),
           name: GenServer.name() | nil,
           legacy?: boolean(),
+          storage: :memory | :persistent,
+          persist_by_default?: boolean(),
+          ttl: :infinity | pos_integer(),
+          retention: keyword(),
           projection_shards: pos_integer(),
           brute_force_threshold: non_neg_integer(),
           limits: map()
@@ -80,10 +89,19 @@ defmodule SpectreMnemonic.Engine.Config do
   @doc false
   @spec new(keyword()) :: {:ok, t()} | {:error, term()}
   def new(opts) when is_list(opts) do
-    with {:ok, namespace} <- normalize_binary(Keyword.get(opts, :namespace), :namespace),
+    with :ok <- Storage.validate_keys(opts),
+         persist? = Enum.any?([:storage, :store, :ttl, :retention], &Keyword.has_key?(opts, &1)),
+         {:ok, namespace} <- normalize_binary(Keyword.get(opts, :namespace), :namespace),
          {:ok, storage_id} <- storage_id(opts),
          {:ok, ref} <- engine_ref(opts, storage_id),
-         :ok <- validate_name(Keyword.get(opts, :name)) do
+         :ok <- validate_name(Keyword.get(opts, :name)),
+         {:ok, opts} <-
+           Storage.normalize(
+             opts,
+             ref,
+             storage_id,
+             internal_namespace(namespace, storage_id, Keyword.get(opts, :legacy?, false))
+           ) do
       legacy? = Keyword.get(opts, :legacy?, false) == true
       data_root = data_root(opts, storage_id, legacy?)
       persistent_memory = persistent_memory(opts, data_root)
@@ -93,6 +111,10 @@ defmodule SpectreMnemonic.Engine.Config do
       {:ok,
        %__MODULE__{
          ref: ref,
+         storage: opts[:storage],
+         persist_by_default?: persist?,
+         ttl: opts[:ttl],
+         retention: opts[:retention],
          storage_id: storage_id,
          namespace: namespace,
          internal_namespace: internal_namespace(namespace, storage_id, legacy?),

@@ -78,6 +78,9 @@ jobs:
       - name: Run local demonstration
         run: mix run --no-start example/demo.exs
 
+      - name: Check Spectre agent identity and order retention
+        run: mix run example/orders.exs
+
   dialyzer:
     name: Dialyzer
     runs-on: ubuntu-24.04
@@ -158,3 +161,30 @@ jobs:
 
       - name: Run built-in JSON smoke test
         run: mix run -e 'SpectreMnemonicMinimalConsumer.smoke!()'
+
+      - name: Recover File memory in a new VM without SQL dependencies
+        run: |
+          export MNEMONIC_SMOKE_ROOT="$(mktemp -d)"
+          mix run storage.exs write
+          mix run storage.exs read
+
+  postgres:
+    name: PostgreSQL adapter and migrations
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Set up Elixir and Erlang/OTP
+        uses: erlef/setup-beam@v1
+        with:
+          elixir-version: ${{ env.ELIXIR_VERSION }}
+          otp-version: ${{ env.OTP_VERSION }}
+
+      - name: Test the adapter against a temporary PostgreSQL cluster
+        run: |
+          export PATH="$(pg_config --bindir):$PATH"
+          bash test/fixtures/postgres/run.sh

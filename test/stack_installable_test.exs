@@ -112,10 +112,11 @@ defmodule SpectreMnemonic.StackInstallableTest do
   test "publishes the versioned Mnemonic Stack contract" do
     assert {:ok, package} = V1.verify_installable(Spectre.Mnemonic)
     assert package.id == :mnemonic
-    assert package.version == "0.2.2"
+    assert package.version == "0.2.3"
     assert package.contract == 1
     assert package.spectre == "~> 0.5.0"
     assert Version.match?("0.5.3", package.spectre)
+    assert Version.match?(Spectre.version(), package.spectre)
     assert package.version == Mix.Project.config()[:version]
     assert package.provides == [{:service, :memory}]
     assert package.operations == []

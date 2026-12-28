@@ -66,6 +66,39 @@ defmodule SpectreMnemonic.Persistence.RepairLifecycleTest do
     assert {:ok, %{repair_jobs: %{total: 5}}} = Engine.health(engine)
   end
 
+  @tag :tmp_dir
+  test "a delayed replica retry cannot recreate an erased order", %{tmp_dir: root} do
+    engine =
+      start_supervised!(
+        {Engine, storage_id: "delayed", namespace: "demo", data_root: root, store: :file}
+      )
+
+    opts = [engine: engine, scope: "alice"]
+    {:ok, _} = SpectreMnemonic.remember("mooring", opts ++ [group: "one"])
+    {:ok, runtime} = Engine.resolve(engine)
+
+    {:ok, records} =
+      Engine.Context.with([engine_ref: runtime.config.ref, scope: "alice"], &Manager.replay/1)
+
+    record = Enum.find(records, &(&1.family == :moments))
+
+    job = %RepairJob{
+      id: "late",
+      commit_id: record.commit_id,
+      target_store: :replica,
+      record: record,
+      store: %{adapter: Replica, opts: [test_pid: self(), result: :ok]}
+    }
+
+    :ok = RepairQueue.enqueue(job)
+    assert %{pending: 1} = RepairQueue.summary("delayed")
+    assert {:ok, %{verified?: true}} = SpectreMnemonic.erase({:group, "one"}, opts)
+    [{queue, _}] = Registry.lookup(Engine.Registry, {:repair_queue, runtime.config.ref})
+    send(queue, {:retry, record.commit_id, :replica})
+    assert %{total: 0} = RepairQueue.summary("delayed")
+    refute_received {:replica_attempt, _}
+  end
+
   test "retired engines expose unavailable queues and never write into the default engine" do
     engine =
       start_supervised!({Engine, storage_id: "retired-storage", namespace: "retired-engine"})

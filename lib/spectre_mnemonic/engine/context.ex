@@ -3,6 +3,7 @@ defmodule SpectreMnemonic.Engine.Context do
 
   alias SpectreMnemonic.Engine
   alias SpectreMnemonic.Engine.Runtime
+  alias SpectreMnemonic.Retention.Expiry
 
   @context_key {__MODULE__, :runtime}
   @locked_call_keys [
@@ -51,13 +52,23 @@ defmodule SpectreMnemonic.Engine.Context do
       internal_call? = internal_call?(opts)
 
       try do
-        result = runtime |> operation_opts(opts) |> fun.()
+        effective = operation_opts(runtime, opts)
+
+        result =
+          with {:ok, prepared} <- Expiry.prepare(effective),
+               :ok <- ensure_fresh(prepared, internal_call?) do
+            fun.(prepared)
+          end
+
         if internal_call?, do: result, else: externalize(result, runtime)
       after
         restore(previous)
       end
     end
   end
+
+  defp ensure_fresh(_, true), do: :ok
+  defp ensure_fresh(opts, false), do: SpectreMnemonic.Retention.ensure_fresh(opts)
 
   @spec internal_call?(keyword()) :: boolean()
   defp internal_call?(opts) do
@@ -106,7 +117,14 @@ defmodule SpectreMnemonic.Engine.Context do
 
   def operation_opts(%Runtime{config: config}, opts) do
     opts
-    |> Keyword.drop(@locked_call_keys)
+    |> Keyword.drop(@locked_call_keys ++ [:store, :store_opts, :storage, :retention])
+    |> put_write_default(config.persist_by_default?)
+    |> Keyword.put(:storage, config.storage)
+    |> Keyword.put(:retention, config.retention)
+    |> Keyword.update(:ttl, config.ttl, fn
+      value when is_integer(value) or value == :infinity -> min(value, config.ttl)
+      value -> value
+    end)
     |> Keyword.delete(:engine)
     |> Keyword.put(:engine_ref, config.ref)
     |> Keyword.put(:engine_internal?, true)
@@ -121,6 +139,9 @@ defmodule SpectreMnemonic.Engine.Context do
     |> put_secret_crypto(config.secret_crypto)
     |> put_limit_options(config.limits)
   end
+
+  defp put_write_default(opts, true), do: Keyword.put_new(opts, :persist?, true)
+  defp put_write_default(opts, _), do: opts
 
   @spec put_limit_options(keyword(), map()) :: keyword()
   defp put_limit_options(opts, limits) do

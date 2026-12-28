@@ -6,7 +6,7 @@ defmodule SpectreMnemonic.Persistence.FileStoreHardeningTest do
   alias SpectreMnemonic.Persistence.Store.Disk
   alias SpectreMnemonic.Persistence.Store.File, as: StoreFile
   alias SpectreMnemonic.Persistence.Store.FileFrame
-  alias SpectreMnemonic.Persistence.Store.Postgres
+  alias SpectreMnemonic.Persistence.Store.Mongo
   alias SpectreMnemonic.Persistence.Store.Record
 
   test "framed logs upgrade legacy atomic counters without reusing an existing sequence" do
@@ -458,12 +458,12 @@ defmodule SpectreMnemonic.Persistence.FileStoreHardeningTest do
 
   test "placeholder adapters fail explicitly rather than pretending to persist" do
     record = record("placeholder")
-    expected = {:error, {:missing_adapter_implementation, Postgres}}
+    expected = {:error, {:missing_adapter_implementation, Mongo}}
 
-    assert Postgres.put(record, []) == expected
-    assert Postgres.get(:moments, "placeholder", []) == expected
-    assert Postgres.search("placeholder", []) == expected
-    assert Postgres.delete_or_tombstone(:moments, "placeholder", []) == expected
+    assert Mongo.put(record, []) == expected
+    assert Mongo.get(:moments, "placeholder", []) == expected
+    assert Mongo.search("placeholder", []) == expected
+    assert Mongo.delete_or_tombstone(:moments, "placeholder", []) == expected
   end
 
   defp read_frames(binary) do

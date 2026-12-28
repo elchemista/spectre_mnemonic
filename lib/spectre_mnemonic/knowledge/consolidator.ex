@@ -29,6 +29,7 @@ defmodule SpectreMnemonic.Knowledge.Consolidator do
   alias SpectreMnemonic.Memory.Temporal
   alias SpectreMnemonic.Persistence.Family
   alias SpectreMnemonic.Persistence.Manager
+  alias SpectreMnemonic.Retention.Expiry
 
   @tombstone_keys ~w(family id forgotten_at reason)a
   @tombstone_key_by_string Map.new(@tombstone_keys, &{Atom.to_string(&1), &1})
@@ -85,7 +86,8 @@ defmodule SpectreMnemonic.Knowledge.Consolidator do
   defp consolidate_checked(opts) do
     min_attention = Keyword.get(opts, :min_attention, 1.0)
     now = DateTime.utc_now()
-    active_moments = Focus.moments(opts)
+    active_moments = Enum.reject(Focus.moments(opts), &(&1.metadata[:memory_group] != nil))
+    opts = Expiry.inherit(opts, active_moments)
     associations = Focus.associations(opts)
 
     # Build the boring default first, then let custom policy edit it. I picked

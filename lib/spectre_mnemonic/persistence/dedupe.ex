@@ -1,11 +1,13 @@
 defmodule SpectreMnemonic.Persistence.Dedupe do
   @moduledoc false
 
+  alias SpectreMnemonic.Durable.Index
   alias SpectreMnemonic.Identity
   alias SpectreMnemonic.Persistence.Config
   alias SpectreMnemonic.Persistence.RecordBuilder
   alias SpectreMnemonic.Persistence.Replay
   alias SpectreMnemonic.Persistence.Store.Record
+  alias SpectreMnemonic.Retention.Expiry
 
   @type state :: %{
           dedupe: map(),
@@ -66,7 +68,7 @@ defmodule SpectreMnemonic.Persistence.Dedupe do
           |> cache_records(cache_key)
           |> Replay.committed_batches()
           |> Replay.hide_batch_markers()
-          |> Enum.filter(filter)
+          |> Enum.filter(&(filter.(&1) and Expiry.visible?(&1, opts)))
 
         {{:ok, records}, state}
 
@@ -92,7 +94,7 @@ defmodule SpectreMnemonic.Persistence.Dedupe do
     end
   end
 
-  @spec lookup(state(), binary(), binary()) :: Record.t() | nil
+  @spec lookup(state(), binary(), {binary(), term(), binary()}) :: Record.t() | nil
   def lookup(state, cache_key, dedupe_key) do
     case :ets.lookup(state.cache, {cache_key, dedupe_key}) do
       [{{^cache_key, ^dedupe_key}, record}] -> record
@@ -104,10 +106,40 @@ defmodule SpectreMnemonic.Persistence.Dedupe do
 
   @spec remember(state(), binary(), Record.t(), binary(), map()) :: state()
   def remember(state, cache_key, record, digest, dedupe) do
-    dedupe = Map.put(dedupe, record.dedupe_key, {digest, record.dedupe_key})
+    dedupe = Map.put(dedupe, cache_record_key(record), {digest, record.dedupe_key})
     state = put_in(state, [:dedupe, cache_key], dedupe)
-    cache_record_if_loaded(state, cache_key, record)
+    state = cache_record_if_loaded(state, cache_key, record)
+    track_batch(state, cache_key, record)
+    state
   end
+
+  defp track_batch(state, k, %Record{family: :batch_commits} = marker) do
+    key =
+      {:batch, k, marker.namespace, marker.scope,
+       Map.get(marker.payload, :batch_id) || Map.get(marker.payload, :id)}
+
+    case :ets.take(state.cache, key) do
+      [{_, keys}] ->
+        Enum.each(keys, &Index.upsert(lookup(state, k, &1)))
+
+      [] ->
+        :ok
+    end
+  end
+
+  defp track_batch(state, k, %Record{batch_id: id} = record) when is_binary(id) do
+    key = {:batch, k, record.namespace, record.scope, id}
+
+    previous =
+      case :ets.lookup(state.cache, key) do
+        [{_, ids}] -> ids
+        [] -> []
+      end
+
+    :ets.insert(state.cache, {key, [cache_record_key(record) | previous]})
+  end
+
+  defp track_batch(_, _, _), do: :ok
 
   defp ensure_replay_cache(cache_key, config, namespace, state) do
     if Map.has_key?(state.replay_cache, cache_key) and cache_loaded?(state, cache_key) do
@@ -156,7 +188,8 @@ defmodule SpectreMnemonic.Persistence.Dedupe do
     ArgumentError -> false
   end
 
-  defp cache_record_key(record), do: record.dedupe_key || record.id
+  def cache_record_key(record),
+    do: {record.namespace, record.scope, record.dedupe_key || record.id}
 
   defp record_timestamp(%Record{inserted_at: %DateTime{} = inserted_at}),
     do: DateTime.to_unix(inserted_at, :microsecond)
@@ -227,7 +260,7 @@ defmodule SpectreMnemonic.Persistence.Dedupe do
 
   defp dedupe_from_records(records) do
     Map.new(records, fn record ->
-      {record.dedupe_key, {RecordBuilder.digest(record), record.dedupe_key}}
+      {cache_record_key(record), {RecordBuilder.digest(record), record.dedupe_key}}
     end)
   end
 end

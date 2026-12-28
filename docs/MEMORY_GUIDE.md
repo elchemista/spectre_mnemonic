@@ -398,7 +398,7 @@ application can install Nx itself:
 ```elixir
 def deps do
   [
-    {:spectre_mnemonic, github: "elchemista/spectre_mnemonic", tag: "0.2.2"},
+    {:spectre_mnemonic, github: "elchemista/spectre_mnemonic", tag: "0.2.3"},
     {:nx, "~> 0.11"}
   ]
 end

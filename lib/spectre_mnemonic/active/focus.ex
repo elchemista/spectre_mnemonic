@@ -32,6 +32,7 @@ defmodule SpectreMnemonic.Active.Focus do
   alias SpectreMnemonic.Recall.Fingerprint
   alias SpectreMnemonic.Recall.Index
   alias SpectreMnemonic.Recall.Lexical
+  alias SpectreMnemonic.Retention.Expiry
   alias SpectreMnemonic.Secrets
 
   @default_attention 1.0
@@ -343,7 +344,7 @@ defmodule SpectreMnemonic.Active.Focus do
     ids
     |> Enum.uniq()
     |> Enum.flat_map(&lookup_moment/1)
-    |> Enum.filter(&Scope.match?(&1, opts))
+    |> Enum.filter(&(Scope.match?(&1, opts) and Expiry.visible?(&1, opts)))
   end
 
   @doc false
@@ -458,7 +459,9 @@ defmodule SpectreMnemonic.Active.Focus do
     stream = Keyword.get(opts, :stream) || :chat
     task_id = Keyword.get(opts, :task_id)
     kind = normalize_signal_kind(Keyword.get(opts, :kind, infer_kind(input, opts)), input)
-    metadata = Map.new(Keyword.get(opts, :metadata, %{}))
+
+    metadata =
+      Expiry.stamp(Map.new(Keyword.get(opts, :metadata, %{})), opts)
 
     signal = %Signal{
       id: Identity.generate("sig", opts),
@@ -483,7 +486,10 @@ defmodule SpectreMnemonic.Active.Focus do
     stream = Keyword.get(opts, :stream) || :secrets
     task_id = Keyword.get(opts, :task_id)
     kind = normalize_signal_kind(Keyword.get(opts, :kind, :secret), input)
-    metadata = Map.new(Keyword.get(opts, :metadata, %{}))
+
+    metadata =
+      Expiry.stamp(Map.new(Keyword.get(opts, :metadata, %{})), opts)
+
     label = secret_label(opts, metadata)
     plaintext = to_text(input)
     redacted = redacted_secret_text(label)
@@ -521,7 +527,7 @@ defmodule SpectreMnemonic.Active.Focus do
       Status.put(signal, now)
       insert_action_bundle(action_bundle)
       Index.upsert(moment)
-      enforce_hot_bounds(moment, opts)
+      unless BatchVisibility.writing?(), do: enforce_hot_bounds(moment, opts)
       {:ok, record_signal_result(signal, moment, action_recipe(action_bundle))}
     else
       {:error, reason} -> {:error, reason}
@@ -894,6 +900,7 @@ defmodule SpectreMnemonic.Active.Focus do
     end
 
     ActiveProjection.put_moment(moment, opts)
+    :ok = Expiry.track(moment, opts)
 
     if new?, do: increment_moment_counts(moment)
     update_moment_bytes(existing, moment)
@@ -1355,8 +1362,14 @@ defmodule SpectreMnemonic.Active.Focus do
   end
 
   @spec enforce_hot_bounds(Moment.t() | Secret.t(), keyword()) :: :ok
-  defp enforce_hot_bounds(moment, opts) do
-    per_scope = hot_limit(:max_moments_per_scope, 1_000)
+  def enforce_hot_bounds(moment, opts) do
+    per_scope =
+      Map.get(
+        opts[:engine_limits] || %{},
+        :max_moments_per_scope,
+        hot_limit(:max_moments_per_scope, 1_000)
+      )
+
     per_namespace = hot_limit(:max_moments_per_namespace, 10_000)
     partition = Scope.partition(moment)
     evict_until({:scope, partition}, {:scope, partition}, per_scope, opts)
@@ -1631,6 +1644,63 @@ defmodule SpectreMnemonic.Active.Focus do
     Status.refresh(moment)
     Index.delete(moment)
     ActiveProjection.delete_candidate(moment)
+    :ok
+  end
+
+  @doc false
+  def evict_persisted(opts) do
+    with {:ok, records} <- Manager.replay(opts) do
+      ids = for r <- records, r.family == :moments, into: MapSet.new(), do: r.payload.id
+      selected = Enum.filter(moments(opts), &MapSet.member?(ids, &1.id))
+      Enum.each(selected, &evict_hot_moment/1)
+      {:ok, length(selected)}
+    end
+  end
+
+  @doc false
+  def purge_selected(ids, opts) do
+    opts = Keyword.put(opts, :retention_scan, true)
+    part = {Identity.namespace!(opts), Scope.from_opts(opts)}
+    for m <- moments(opts), MapSet.member?(ids, m.id), do: evict_hot_moment(m)
+
+    for a <- associations(opts),
+        MapSet.member?(ids, a.id) or MapSet.member?(ids, a.source_id) or
+          MapSet.member?(ids, a.target_id),
+        do: delete_association(a)
+
+    purge_selected_tables(part, ids)
+  end
+
+  defp purge_selected_tables(part, ids) do
+    for table <- [
+          :mnemonic_artifacts,
+          :mnemonic_action_recipes,
+          :mnemonic_signals,
+          :mnemonic_observations,
+          :mnemonic_mental_models,
+          :mnemonic_episodes,
+          :mnemonic_governance_states,
+          :mnemonic_governance_facts
+        ],
+        {key, record} <- ETS.tab2list(table),
+        Scope.partition(record) == part,
+        MapSet.member?(ids, Map.get(record, :id)) or
+          MapSet.member?(ids, Map.get(record, :memory_id)) do
+      delete_derived_scope_index(table, record, key)
+
+      if table == :mnemonic_episodes,
+        do: ETS.delete_object(:mnemonic_episodes_by_scope, {part, key})
+
+      if table == :mnemonic_governance_states,
+        do: ETS.delete_object(:mnemonic_governance_states_by_scope, {part, record.memory_id})
+
+      ETS.delete(table, key)
+    end
+
+    for {{^part, _} = key, id} <- ETS.tab2list(:mnemonic_entity_registry),
+        MapSet.member?(ids, id),
+        do: ETS.delete(:mnemonic_entity_registry, key)
+
     :ok
   end
 

@@ -139,6 +139,39 @@ defmodule SpectreMnemonic.Persistence.Store.File do
     end
   end
 
+  @impl true
+  def erase_records(namespace, scope, ids, opts) do
+    opts =
+      Keyword.merge(opts,
+        erase?: true,
+        retain_compacted_segments: 0,
+        drop_records: {namespace, scope, ids}
+      )
+
+    with {:ok, _} <- compact(opts),
+         {:ok, :ok} <-
+           replay_fold(opts, :ok, &check_remaining(&1, &2, opts)) do
+      :ok
+    else
+      {:ok, :remaining} -> {:error, :records_remaining}
+      error -> error
+    end
+  end
+
+  defp check_remaining(frame, :ok, opts) do
+    if drop_record?(raw_record(frame), opts), do: {:halt, :remaining}, else: {:cont, :ok}
+  end
+
+  defp drop_record?(record, opts) do
+    case opts[:drop_records] do
+      {ns, scope, ids} ->
+        record.namespace == ns and record.scope == scope and MapSet.member?(ids, record.id)
+
+      _ ->
+        false
+    end
+  end
+
   @spec compact_serialized(
           Path.t(),
           [Record.t()] | nil,
@@ -664,8 +697,13 @@ defmodule SpectreMnemonic.Persistence.Store.File do
     try do
       collector = fn frame, current ->
         case raw_record(frame) do
-          %Record{} = record -> {:cont, absorb_compaction_record(record, current)}
-          nil -> {:cont, current}
+          %Record{} = record ->
+            if drop_record?(record, opts),
+              do: {:cont, current},
+              else: {:cont, absorb_compaction_record(record, current)}
+
+          nil ->
+            {:cont, current}
         end
       end
 
@@ -703,7 +741,7 @@ defmodule SpectreMnemonic.Persistence.Store.File do
   defp absorb_compaction_record(%Record{} = record, state) do
     position = state.position + 1
     ordered_key = {record_timestamp(record), position}
-    dedupe_key = {record.dedupe_key || record.id, record.family}
+    dedupe_key = {record.namespace, record.scope, record.dedupe_key || record.id, record.family}
 
     case :ets.lookup(state.dedupe, dedupe_key) do
       [{^dedupe_key, previous_key}] -> :ets.delete(state.records, previous_key)
@@ -718,7 +756,8 @@ defmodule SpectreMnemonic.Persistence.Store.File do
   defp filter_compaction_records(state) do
     fold_compaction_records(state.records, fn
       _key, %Record{family: :batch_commits} = record ->
-        if batch = compact_batch_id(record), do: :ets.insert(state.commits, {batch, true})
+        if batch = compact_batch_id(record),
+          do: :ets.insert(state.commits, {{record.namespace, record.scope, batch}, true})
 
       _key, _record ->
         :ok
@@ -791,8 +830,8 @@ defmodule SpectreMnemonic.Persistence.Store.File do
 
   defp compact_batch_committed?(%Record{batch_id: nil}, _commits), do: true
 
-  defp compact_batch_committed?(%Record{batch_id: batch}, commits),
-    do: :ets.member(commits, batch)
+  defp compact_batch_committed?(%Record{batch_id: batch} = r, commits),
+    do: :ets.member(commits, {r.namespace, r.scope, batch})
 
   defp compact_tombstoned?(record, tombstones) do
     :ets.member(

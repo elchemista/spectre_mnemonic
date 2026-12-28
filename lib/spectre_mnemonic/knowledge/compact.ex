@@ -12,6 +12,7 @@ defmodule SpectreMnemonic.Knowledge.Compact do
   alias SpectreMnemonic.Identity
   alias SpectreMnemonic.Knowledge.Base
   alias SpectreMnemonic.Knowledge.SMEM
+  alias SpectreMnemonic.Retention.Expiry
 
   @output_types [:summary, :skill, :latest_ingestion, :fact, :procedure, :compaction_marker]
 
@@ -38,11 +39,14 @@ defmodule SpectreMnemonic.Knowledge.Compact do
       cfg = Base.config(opts)
 
       with {:ok, existing_events} <- Base.events(cfg),
-           input <- build_input(existing_events, cfg, opts),
+           {grouped, independent} <-
+             Enum.split_with(existing_events, &(&1.metadata[:memory_group] != nil)),
+           input <- build_input(independent, cfg, opts),
+           cfg <- Expiry.inherit(cfg, input.moments ++ independent),
            {:ok, compacted} <- run_adapter(input, opts),
            {:ok, events} <- normalize_output(compacted, cfg),
-           events <- add_marker(events, cfg),
-           {:ok, count} <- SMEM.replace(events, cfg) do
+           events <- add_marker(events, cfg) ++ grouped,
+           {:ok, count} <- SMEM.replace(events, Keyword.drop(cfg, [:retention_deadline, :group])) do
         {:ok, %{events: events, count: count}}
       end
     end
@@ -50,7 +54,7 @@ defmodule SpectreMnemonic.Knowledge.Compact do
 
   @spec build_input([map()], keyword(), keyword()) :: map()
   defp build_input(existing_events, cfg, opts) do
-    moments = Focus.moments(cfg)
+    moments = Enum.reject(Focus.moments(cfg), &(&1.metadata[:memory_group] != nil))
 
     # The adapter gets a bounded bundle, not the keys to the basement. I wanted
     # model-shaped intent here, while the application still decides consequences.

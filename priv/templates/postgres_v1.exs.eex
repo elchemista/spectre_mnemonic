@@ -1,0 +1,52 @@
+defmodule <MODULE> do
+  use Ecto.Migration
+
+  def up do
+    execute("""
+    CREATE TABLE <VERSION> (
+      singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton),
+      version integer NOT NULL CHECK (version > 0)
+    )
+    """)
+    execute("""
+    CREATE TABLE <RECORDS> (
+      seq bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+      storage_id text NOT NULL,
+      namespace text NOT NULL,
+      scope_key bytea NOT NULL,
+      family text NOT NULL,
+      record_id bytea NOT NULL,
+      payload_id bytea,
+      operation_id bytea,
+      batch_id bytea,
+      dedupe_key bytea NOT NULL,
+      digest bytea NOT NULL,
+      envelope bytea NOT NULL,
+      inserted_at timestamptz NOT NULL,
+      expires_at timestamptz,
+      group_key bytea
+    )
+    """)
+    execute(~s|CREATE UNIQUE INDEX <PREFIX>_records_dedupe ON <RECORDS> (storage_id, namespace, scope_key, dedupe_key)|)
+    execute(~s|CREATE INDEX <PREFIX>_records_lookup ON <RECORDS> (storage_id, namespace, scope_key, family, payload_id)|)
+    execute(~s|CREATE INDEX <PREFIX>_records_replay ON <RECORDS> (storage_id, namespace, seq)|)
+    execute(~s|CREATE INDEX <PREFIX>_records_expiry ON <RECORDS> (storage_id, namespace, expires_at) WHERE expires_at IS NOT NULL|)
+    execute(~s|CREATE INDEX <PREFIX>_records_group ON <RECORDS> (storage_id, namespace, scope_key, group_key) WHERE group_key IS NOT NULL|)
+    execute(~s|INSERT INTO <VERSION> (version) VALUES (1)|)
+  end
+
+  def down do
+    execute(~s|LOCK TABLE <RECORDS> IN ACCESS EXCLUSIVE MODE|)
+    execute("""
+    DO $mnemonic$
+    BEGIN
+      IF EXISTS (SELECT 1 FROM <RECORDS>) THEN
+        RAISE EXCEPTION 'Mnemonic rollback refused while records exist.';
+      END IF;
+    END
+    $mnemonic$
+    """)
+    execute(~s|DROP TABLE <RECORDS>|)
+    execute(~s|DROP TABLE <VERSION>|)
+  end
+end

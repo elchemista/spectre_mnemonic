@@ -9,6 +9,9 @@ defmodule SpectreMnemonic.Engine.HotStore do
   @registry SpectreMnemonic.Engine.Registry
 
   @table_definitions [
+    mnemonic_volatile_records: :ordered_set,
+    mnemonic_volatile_knowledge: :ordered_set,
+    mnemonic_deadlines: :ordered_set,
     mnemonic_signals: :set,
     mnemonic_moments: :set,
     mnemonic_moments_by_stream: :bag,

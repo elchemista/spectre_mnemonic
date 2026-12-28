@@ -38,6 +38,7 @@ defmodule SpectreMnemonic do
   alias SpectreMnemonic.Recall.Engine
   alias SpectreMnemonic.Recall.Packet
   alias SpectreMnemonic.Reflection
+  alias SpectreMnemonic.Retention.Expiry
   alias SpectreMnemonic.SearchResult
   alias SpectreMnemonic.Secrets
   alias SpectreMnemonic.Telemetry
@@ -244,6 +245,7 @@ defmodule SpectreMnemonic do
         (active_results ++ durable_results)
         |> Enum.reduce(%{}, &merge_search_result/2)
         |> Map.values()
+        |> Enum.filter(&Expiry.visible?(&1.record, opts))
         |> Enum.sort_by(&{-&1.score, search_source_priority(&1.source), search_recency(&1)})
         |> Enum.take(Keyword.get(opts, :limit, 10))
         |> Enum.with_index(1)
@@ -585,14 +587,43 @@ defmodule SpectreMnemonic do
     end
   end
 
+  @doc "Preview a partition erasure. Does not delete the partition."
+  @spec plan_erase_partition(keyword()) :: {:ok, map()} | {:error, term()}
+  def plan_erase_partition(opts), do: SpectreMnemonic.Retention.run(:preview, opts)
+
+  @doc "Physically erase one {:group, key} or {:memory, id}. Supports dry_run and if_revision."
+  @spec erase({:group | :memory, binary()}, keyword()) :: {:ok, map()} | {:error, term()}
+  def erase(selector, opts), do: SpectreMnemonic.Retention.run({:erase, selector}, opts)
+
+  @doc "Publish a verified summary of a memory group. Use originals: :replace to retire source details."
+  @spec summarize({:group, binary()}, keyword()) :: {:ok, map()} | {:error, term()}
+  def summarize(selector, opts), do: SpectreMnemonic.Retention.run({:summarize, selector}, opts)
+
+  @doc "Schedule a group summary relative to the confirmed closure timestamp."
+  @spec close_group(binary(), keyword()) :: {:ok, DateTime.t()} | {:error, term()}
+  def close_group(group, opts), do: SpectreMnemonic.Retention.run({:close, group}, opts)
+
+  @doc "Cancel a pending group summary."
+  @spec reopen_group(binary(), keyword()) :: {:ok, :open} | {:error, term()}
+  def reopen_group(group, opts), do: SpectreMnemonic.Retention.run({:reopen, group}, opts)
+
+  @doc "Evict recoverable moments from the active partition."
+  @spec evict(keyword()) :: {:ok, non_neg_integer()} | {:error, term()}
+  def evict(opts), do: SpectreMnemonic.Retention.run(:evict, opts)
+
   @doc "Physically erases one explicitly named namespace/scope partition."
   @spec erase_partition(keyword()) ::
           {:ok, SpectreMnemonic.Erasure.Report.t()} | {:error, term()}
   def erase_partition(opts) do
-    if Keyword.has_key?(opts, :engine) or Keyword.has_key?(opts, :namespace) do
-      EngineContext.with(opts, &Erasure.erase_partition/1)
-    else
-      Erasure.erase_partition(opts)
+    cond do
+      Keyword.has_key?(opts, :dry_run) ->
+        {:error, :use_plan_erase_partition}
+
+      Keyword.has_key?(opts, :engine) or Keyword.has_key?(opts, :namespace) ->
+        EngineContext.with(opts, &Erasure.erase_partition/1)
+
+      true ->
+        Erasure.erase_partition(opts)
     end
   end
 
