@@ -3,7 +3,7 @@ defmodule SpectreMnemonic.MixProject do
 
   use Mix.Project
 
-  @version "0.2.2"
+  @version "0.2.3"
   @source_ref "refs/tags/#{@version}"
   @source_url "https://github.com/elchemista/spectre_mnemonic"
 
@@ -35,6 +35,7 @@ defmodule SpectreMnemonic.MixProject do
           "docs/MEMORY_GUIDE.md",
           "docs/RETRIEVAL_AND_KNOWLEDGE.md",
           "docs/PERSISTENCE_AND_OPERATIONS.md",
+          "docs/STORAGE_AND_RETENTION.md",
           "docs/MIGRATING_TO_0_2.md",
           "docs/PRIVACY_AND_GDPR.md",
           "docs/API_GUIDE.md",
@@ -51,6 +52,7 @@ defmodule SpectreMnemonic.MixProject do
             "docs/MEMORY_GUIDE.md",
             "docs/RETRIEVAL_AND_KNOWLEDGE.md",
             "docs/PERSISTENCE_AND_OPERATIONS.md",
+            "docs/STORAGE_AND_RETENTION.md",
             "docs/MIGRATING_TO_0_2.md",
             "docs/PRIVACY_AND_GDPR.md",
             "docs/API_GUIDE.md"
@@ -125,7 +127,7 @@ defmodule SpectreMnemonic.MixProject do
         "Changelog" => "#{@source_url}/blob/#{@source_ref}/CHANGELOG.md"
       },
       files:
-        ~w(lib priv docs example mix.exs .formatter.exs README.md CHANGELOG.md RELEASE.md LICENSE)
+        ~w(lib priv docs example/*.ex example/*.exs example/*.txt example/models/tiny_model2vec mix.exs .formatter.exs README.md CHANGELOG.md RELEASE.md LICENSE)
     ]
   end
 end

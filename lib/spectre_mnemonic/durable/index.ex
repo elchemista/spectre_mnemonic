@@ -176,7 +176,20 @@ defmodule SpectreMnemonic.Durable.Index do
   @doc false
   @spec purge_legacy_snapshot(keyword()) :: :ok | {:error, term()}
   def purge_legacy_snapshot(opts \\ []) do
-    FramedLog.remove(snapshot_path(opts), Keyword.put_new(opts, :sync, :always))
+    stores = get_in(opts, [:persistent_memory, :stores]) || []
+
+    if Enum.any?(
+         stores,
+         &(&1[:role] == :primary and
+             &1[:adapter] in [
+               SpectreMnemonic.Persistence.Store.Memory,
+               SpectreMnemonic.Persistence.Store.Postgres
+             ])
+       ) do
+      :ok
+    else
+      FramedLog.remove(snapshot_path(opts), Keyword.put_new(opts, :sync, :always))
+    end
   end
 
   @impl GenServer

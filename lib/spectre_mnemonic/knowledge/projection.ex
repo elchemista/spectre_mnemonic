@@ -196,6 +196,7 @@ defmodule SpectreMnemonic.Knowledge.Projection do
     Enum.each(Map.values(state.tables), &:ets.delete_all_objects/1)
 
     opts = [
+      persistent_memory: state.config.persistent_memory,
       namespace: state.config.internal_namespace,
       data_root: state.config.data_root,
       engine_ref: state.config.ref,

@@ -12,31 +12,19 @@ defmodule SpectreMnemonic.Persistence.Repair do
   @type write_result :: Writer.write_result()
 
   @spec dispatch([store()], [store()], Record.t(), keyword()) :: [write_result()]
+  # Recovery commands are local to the primary. They are replayed against
+  # all configured stores, and must never be recreated by a delayed replica.
+  def dispatch(_, _, %Record{family: :retention_jobs}, _), do: []
+
   def dispatch(replicas, primary_stores, record, opts) do
     Enum.map(replicas, &dispatch_store(&1, primary_stores, record, opts))
   end
 
   defp dispatch_store(store, primary_stores, record, opts) do
     job = build_job(record, store)
-    RepairQueue.enqueue(job)
     persist_job(job, primary_stores, opts)
-    start_delivery(job)
+    RepairQueue.dispatch(job)
     %{store: store.id, role: store.role, result: :pending}
-  end
-
-  defp start_delivery(job) do
-    case Task.Supervisor.start_child(SpectreMnemonic.SharedTaskSupervisor, fn -> deliver(job) end) do
-      {:ok, _pid} ->
-        :ok
-
-      {:error, reason} ->
-        RepairQueue.failed(
-          job.record.storage_id,
-          job.record.commit_id,
-          job.target_store,
-          reason
-        )
-    end
   end
 
   defp build_job(record, store) do
@@ -74,15 +62,5 @@ defmodule SpectreMnemonic.Persistence.Repair do
     repair_record = RecordBuilder.build(:repair_jobs, :put, payload, repair_opts)
     Enum.each(primary_stores, &Writer.write(&1, repair_record))
     :ok
-  end
-
-  defp deliver(job) do
-    case Writer.write(job.store, job.record) do
-      %{result: :ok} ->
-        RepairQueue.delivered(job.record.storage_id, job.commit_id, job.target_store)
-
-      %{result: {:error, reason}} ->
-        RepairQueue.failed(job.record.storage_id, job.commit_id, job.target_store, reason)
-    end
   end
 end

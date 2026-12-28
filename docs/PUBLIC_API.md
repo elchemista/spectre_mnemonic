@@ -1,6 +1,6 @@
-# Spectre Mnemonic public API — 0.2.2
+# Spectre Mnemonic public API — 0.2.3
 
-This file is the normative public API manifest for Spectre Mnemonic `0.2.2`.
+This file is the normative public API manifest for Spectre Mnemonic `0.2.3`.
 The optional Stack integration targets Spectre core `~> 0.5.0`.
 See installation in the [README](../README.md).
 For task-oriented explanations and examples, start with the
@@ -16,7 +16,7 @@ public. Modules with no callable row expose only their documented module,
 type, and struct contract.
 
 `SpectreMnemonic.Export.read/1,2` and `stream/1,2` decode and verify detached
-`.mnemonic` exports. Version `0.2.2` exposes no `.mnemonic` import or live-memory
+`.mnemonic` exports. Version `0.2.3` exposes no `.mnemonic` import or live-memory
 restore callable; persistent runtime recovery remains the responsibility of the
 configured store replay path.
 
@@ -42,7 +42,7 @@ host dependencies.
 - `Spectre.Mnemonic.Memory`
   - functions: `options/1`, `options/2`, `remember/4`
 - `SpectreMnemonic`
-  - functions: `artifact/1`, `artifact/2`, `atlas/0`, `atlas/1`, `compact_knowledge/0`, `compact_knowledge/1`, `consolidate/0`, `consolidate/1`, `consolidate_observations/0`, `consolidate_observations/1`, `erase_partition/1`, `export/1`, `export/2`, `forget/1`, `forget/2`, `health/1`, `knowledge/0`, `knowledge/1`, `learn/1`, `learn/2`, `link/3`, `link/4`, `load_knowledge/0`, `load_knowledge/1`, `merge_entities/2`, `merge_entities/3`, `put_mental_model/1`, `put_mental_model/2`, `recall/1`, `recall/2`, `reflect/1`, `reflect/2`, `remember/1`, `remember/2`, `reveal/1`, `reveal/2`, `search/1`, `search/2`, `search_knowledge/1`, `search_knowledge/2`, `search_mental_models/1`, `search_mental_models/2`, `search_observations/1`, `search_observations/2`, `signal/1`, `signal/2`, `status/1`, `status/2`, `sweep_expired/0`, `sweep_expired/1`, `unmerge_entities/2`, `unmerge_entities/3`, `verify_observation/1`, `verify_observation/2`
+  - functions: `artifact/1`, `artifact/2`, `atlas/0`, `atlas/1`, `compact_knowledge/0`, `compact_knowledge/1`, `consolidate/0`, `consolidate/1`, `consolidate_observations/0`, `consolidate_observations/1`, `close_group/2`, `reopen_group/2`, `summarize/2`, `erase/2`, `evict/1`, `plan_erase_partition/1`, `erase_partition/1`, `export/1`, `export/2`, `forget/1`, `forget/2`, `health/1`, `knowledge/0`, `knowledge/1`, `learn/1`, `learn/2`, `link/3`, `link/4`, `load_knowledge/0`, `load_knowledge/1`, `merge_entities/2`, `merge_entities/3`, `put_mental_model/1`, `put_mental_model/2`, `recall/1`, `recall/2`, `reflect/1`, `reflect/2`, `remember/1`, `remember/2`, `reveal/1`, `reveal/2`, `search/1`, `search/2`, `search_knowledge/1`, `search_knowledge/2`, `search_mental_models/1`, `search_mental_models/2`, `search_observations/1`, `search_observations/2`, `signal/1`, `signal/2`, `status/1`, `status/2`, `sweep_expired/0`, `sweep_expired/1`, `unmerge_entities/2`, `unmerge_entities/3`, `verify_observation/1`, `verify_observation/2`
 - `SpectreMnemonic.Engine`
   - functions: `child_spec/1`, `health/1`, `resolve/1`, `start_link/1`
 - `SpectreMnemonic.Engine.Config`
@@ -143,7 +143,7 @@ host dependencies.
 - `SpectreMnemonic.Persistence.WriteReceipt`
 - `SpectreMnemonic.Persistence.Store.Adapter`
   - functions: `describe/1`, `describe/2`
-  - callbacks: `capabilities/1`, `classify_retry/1`, `contract/1`, `delete_or_tombstone/3`, `erase_partition/4`, `get/3`, `health/1`, `put/2`, `put_batch/2`, `replay/1`, `replay_fold/3`, `replay_page/2`, `search/2`, `semantic_compact/2`, `verify_erased/4`
+  - callbacks: `capabilities/1`, `classify_retry/1`, `contract/1`, `delete_or_tombstone/3`, `erase_partition/4`, `erase_records/4`, `get/3`, `health/1`, `put/2`, `put_batch/2`, `replay/1`, `replay_fold/3`, `replay_page/2`, `search/2`, `semantic_compact/2`, `verify_erased/4`
 - `SpectreMnemonic.Persistence.Store.Contract`
   - functions: `validate/1`
 - `SpectreMnemonic.Persistence.Store.Conformance`
@@ -157,6 +157,7 @@ host dependencies.
 - `SpectreMnemonic.Persistence.Store.FileFrame`
   - functions: `encode/2`, `encode/3`, `read_frames/3`
 - `SpectreMnemonic.Persistence.Store.Mongo`
+- `SpectreMnemonic.StoreError`
 - `SpectreMnemonic.Persistence.Store.Postgres`
 - `SpectreMnemonic.Persistence.Store.Record`
 - `SpectreMnemonic.Persistence.Store.S3`

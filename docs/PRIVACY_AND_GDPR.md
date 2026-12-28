@@ -24,7 +24,7 @@ and recipients.
 | --- | --- | --- |
 | Isolation | exact `{namespace, scope}` partitions | mapping authenticated people to every relevant scope |
 | Minimisation | optional embeddings, redacted exports, bounded hot memory | deciding which fields are necessary and lawful |
-| Retention | `valid_until`, `sweep_expired/1`, tombstones, compaction | policy, scheduling, legal holds, and all external copies |
+| Retention | Engine TTL, background cleanup, group summaries, erasure and validity sweeps | duration, group lifecycle, legal holds and external copies |
 | Access and portability | verified `full` `.mnemonic` export | identity verification, completeness, secure delivery, and any required format conversion |
 | Erasure | verified whole-partition erasure for capable stores | finding every partition and deleting backups, exports, logs, provider data, and other systems |
 | Secrets | explicit reveal authorization and pluggable encryption | keys, rotation, envelope encryption, access policy, and infrastructure encryption |
@@ -93,8 +93,14 @@ guesses scopes and never treats an omitted scope as a wildcard.
 
 ### Define and execute retention
 
-`valid_until` records a validity boundary; it does not run a timer. Invoke a
-scoped sweep from application-owned scheduled work:
+A finite Engine `ttl` sets a storage deadline on new writes. Mnemonic tracks
+deadlines across Engine restarts and cleans up inactive partitions in the
+background. Use [storage and retention](STORAGE_AND_RETENTION.md) to configure
+the worker, preview erasure and delete a group or a complete partition.
+Changing the TTL leaves previously stored deadlines unchanged.
+
+The independent `valid_until` field records when a fact ceases to be valid.
+For a validity sweep, run the following in application-owned scheduled work.
 
 ```elixir
 {:ok, count} =

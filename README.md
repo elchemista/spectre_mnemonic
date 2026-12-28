@@ -9,6 +9,7 @@ integration adds memory tools to [Spectre 0.5](https://github.com/elchemista/spe
 
 [Standalone quickstart](#use-mnemonic-without-spectre) ·
 [Spectre 0.5 integration](#integrate-with-spectre-05) ·
+[Storage, PostgreSQL and retention](docs/STORAGE_AND_RETENTION.md) ·
 [Documentation](#documentation)
 
 ## Use Mnemonic without Spectre
@@ -20,7 +21,7 @@ Add Mnemonic from GitHub:
 ```elixir
 defp deps do
   [
-    {:spectre_mnemonic, github: "elchemista/spectre_mnemonic", tag: "0.2.2"}
+    {:spectre_mnemonic, github: "elchemista/spectre_mnemonic", tag: "0.2.3"}
   ]
 end
 ```
@@ -108,7 +109,7 @@ Add Spectre when your application uses its Stack → Agent → Server runtime:
 defp deps do
   [
     {:spectre, "~> 0.5.0"},
-    {:spectre_mnemonic, github: "elchemista/spectre_mnemonic", tag: "0.2.2"}
+    {:spectre_mnemonic, github: "elchemista/spectre_mnemonic", tag: "0.2.3"}
   ]
 end
 ```

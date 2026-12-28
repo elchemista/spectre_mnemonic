@@ -10,6 +10,7 @@ defmodule SpectreMnemonic.Knowledge.Base do
   alias SpectreMnemonic.Knowledge.SMEM
   alias SpectreMnemonic.QueryContext
   alias SpectreMnemonic.Recall.Lexical
+  alias SpectreMnemonic.Retention.Expiry
   alias SpectreMnemonic.SearchResult
 
   @default_config [
@@ -56,7 +57,18 @@ defmodule SpectreMnemonic.Knowledge.Base do
       Keyword.take(
         opts,
         Keyword.keys(@default_config) ++
-          [:data_root, :namespace, :scope]
+          [
+            :data_root,
+            :namespace,
+            :scope,
+            :persistent_memory,
+            :engine_ref,
+            :storage_id,
+            :ttl,
+            :group,
+            :retention,
+            :retention_deadline
+          ]
       )
     )
     |> normalize_config_values()
@@ -142,7 +154,7 @@ defmodule SpectreMnemonic.Knowledge.Base do
       results =
         events
         |> Enum.map(&SMEM.normalize_event(&1, cfg))
-        |> Enum.filter(&visible_event?(&1, cfg))
+        |> Enum.filter(&(Expiry.visible?(&1, cfg) and visible_event?(&1, cfg)))
         |> Enum.map(&score_event(&1, query_terms, query))
         |> Enum.filter(&(&1.score > 0))
         |> Enum.sort_by(&search_sort_key/1)
@@ -188,7 +200,7 @@ defmodule SpectreMnemonic.Knowledge.Base do
     events =
       events
       |> Enum.map(&SMEM.normalize_event(&1, cfg))
-      |> Enum.filter(&visible_event?(&1, cfg))
+      |> Enum.filter(&(Expiry.visible?(&1, cfg) and visible_event?(&1, cfg)))
       |> rank_events()
 
     {summary, used_bytes} = select_summary(events, max_bytes)
@@ -227,7 +239,7 @@ defmodule SpectreMnemonic.Knowledge.Base do
 
     events
     |> Enum.map(&SMEM.normalize_event(&1, cfg))
-    |> Enum.filter(&visible_event?(&1, cfg))
+    |> Enum.filter(&(Expiry.visible?(&1, cfg) and visible_event?(&1, cfg)))
   end
 
   @spec visible_event?(map(), keyword()) :: boolean()

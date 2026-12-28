@@ -98,12 +98,13 @@ defmodule SpectreMnemonic.Persistence.Replay do
     committed =
       records
       |> Enum.filter(&(&1.family == :batch_commits))
-      |> Enum.map(&batch_id/1)
+      |> Enum.map(&{&1.namespace, &1.scope, batch_id(&1)})
       |> Enum.reject(&is_nil/1)
       |> MapSet.new()
 
     Enum.filter(records, fn record ->
-      is_nil(record.batch_id) or MapSet.member?(committed, record.batch_id)
+      is_nil(record.batch_id) or
+        MapSet.member?(committed, {record.namespace, record.scope, record.batch_id})
     end)
   end
 
@@ -249,7 +250,7 @@ defmodule SpectreMnemonic.Persistence.Replay do
 
         %{
           position: position,
-          records: Map.put(state.records, record.dedupe_key, {position, record})
+          records: Map.put(state.records, fold_dedupe_key(record), {position, record})
         }
 
       _other ->
@@ -293,7 +294,8 @@ defmodule SpectreMnemonic.Persistence.Replay do
     end
   end
 
-  defp fold_dedupe_key(%Record{dedupe_key: key}) when not is_nil(key), do: {:dedupe, key}
+  defp fold_dedupe_key(%Record{dedupe_key: key} = r) when not is_nil(key),
+    do: {:dedupe, r.namespace, r.scope, key}
 
   defp fold_dedupe_key(%Record{} = record),
     do: {:record, record.namespace, record.scope, record.family, record.id}
@@ -334,7 +336,9 @@ defmodule SpectreMnemonic.Persistence.Replay do
     _result =
       fold_ordered(records, :ok, fn
         %Record{family: :batch_commits} = record, :ok ->
-          if id = batch_id(record), do: :ets.insert(commits, {id, true})
+          if id = batch_id(record),
+            do: :ets.insert(commits, {{record.namespace, record.scope, id}, true})
+
           {:cont, :ok}
 
         _record, :ok ->
@@ -390,7 +394,9 @@ defmodule SpectreMnemonic.Persistence.Replay do
   end
 
   defp fold_batch_committed?(%Record{batch_id: nil}, _commits), do: true
-  defp fold_batch_committed?(%Record{batch_id: id}, commits), do: :ets.member(commits, id)
+
+  defp fold_batch_committed?(%Record{batch_id: id} = r, commits),
+    do: :ets.member(commits, {r.namespace, r.scope, id})
 
   defp fold_tombstoned?(%Record{} = record, tombstones) do
     id = RecordBuilder.payload_id(record.payload)

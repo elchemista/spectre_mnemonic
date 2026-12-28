@@ -28,6 +28,7 @@ defmodule SpectreMnemonic.Engine do
   alias SpectreMnemonic.Persistence.Runtime, as: PersistenceRuntime
   alias SpectreMnemonic.Persistence.Store.Adapter, as: StoreAdapter
   alias SpectreMnemonic.Recall.Index, as: RecallIndex
+  alias SpectreMnemonic.Retention.Worker
 
   @registry SpectreMnemonic.Engine.Registry
 
@@ -124,7 +125,7 @@ defmodule SpectreMnemonic.Engine do
       degraded =
         []
         |> maybe_degraded(:projection, not projection.healthy?)
-        |> maybe_degraded(:primary_writer, not writer.running?)
+        |> maybe_degraded(:primary_writer, config.storage != :memory and not writer.running?)
         |> maybe_degraded(:durable_index, not durable.running?)
         |> maybe_degraded(:knowledge_projection, not knowledge.running?)
         |> maybe_degraded(:persistence_runtime, not persistence.running?)
@@ -147,6 +148,7 @@ defmodule SpectreMnemonic.Engine do
          persistence: persistence,
          compaction: %{status: persistence.operation},
          scheduler: scheduler,
+         retention: Worker.status(config.ref),
          degraded_sources: Enum.reverse(degraded)
        }}
     end
@@ -174,6 +176,27 @@ defmodule SpectreMnemonic.Engine do
       {MaintenanceScheduler, config}
     ]
 
+    children =
+      if config.storage == :memory,
+        do: List.delete(List.delete(children, {PrimaryWriter, config}), {RepairQueue, config}),
+        else: children
+
+    children =
+      if not config.legacy? and
+           (config.ttl != :infinity or config.retention != [] or
+              Enum.all?(
+                config.persistent_memory[:stores],
+                &(&1[:adapter] in [
+                    SpectreMnemonic.Persistence.Store.Memory,
+                    SpectreMnemonic.Persistence.Store.Postgres,
+                    SpectreMnemonic.Persistence.Store.File
+                  ])
+              )) do
+        children ++ [{Worker, config}]
+      else
+        children
+      end
+
     Supervisor.init(children, strategy: :rest_for_one)
   end
 
@@ -182,8 +205,13 @@ defmodule SpectreMnemonic.Engine do
     [config.ref, {:storage_id, config.storage_id}]
     |> Enum.find_value(:ok, fn key ->
       case Registry.lookup(@registry, key) do
-        [{pid, _runtime}] -> {:error, {:mnemonic_engine_already_started, key, pid}}
-        [] -> false
+        # Registry cleanup after a normal shutdown is asynchronous. Registration
+        # itself remains the final arbiter when two live owners start together.
+        [{pid, _runtime}] ->
+          Process.alive?(pid) && {:error, {:mnemonic_engine_already_started, key, pid}}
+
+        [] ->
+          false
       end
     end)
   rescue
@@ -193,8 +221,11 @@ defmodule SpectreMnemonic.Engine do
   @spec registry_lookup(term()) :: {:ok, Runtime.t()} | {:error, term()}
   defp registry_lookup(key) do
     case Registry.lookup(@registry, key) do
-      [{_pid, %Runtime{} = runtime}] -> {:ok, runtime}
-      [] -> missing_engine(key)
+      [{pid, %Runtime{} = runtime}] ->
+        if Process.alive?(pid), do: {:ok, runtime}, else: missing_engine(key)
+
+      [] ->
+        missing_engine(key)
     end
   rescue
     ArgumentError -> missing_engine(key)

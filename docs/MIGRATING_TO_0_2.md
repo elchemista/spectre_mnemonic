@@ -118,8 +118,8 @@ committed primary plus failed replica returns an OK `WriteReceipt` with
 
 Custom adapters should implement and audit
 `SpectreMnemonic.Persistence.Store.Contract`. Legacy adapters receive a
-conservative non-conformant contract. Postgres, Mongo, and S3 modules bundled
-with the library remain placeholders.
+conservative non-conformant contract. See [PostgreSQL setup](STORAGE_AND_RETENTION.md) for the built-in adapter in 0.2.3.
+Mongo and S3 remain placeholders.
 
 The File reader supports:
 

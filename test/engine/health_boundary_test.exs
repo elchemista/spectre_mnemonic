@@ -4,7 +4,7 @@ defmodule SpectreMnemonic.Engine.HealthBoundaryTest do
   alias SpectreMnemonic.Engine
   alias SpectreMnemonic.Engine.Context
   alias SpectreMnemonic.Engine.Ref
-  alias SpectreMnemonic.Persistence.Store.Postgres
+  alias SpectreMnemonic.Persistence.Store.Mongo
 
   defmodule HealthStore do
     def capabilities(_opts), do: []
@@ -34,7 +34,7 @@ defmodule SpectreMnemonic.Engine.HealthBoundaryTest do
             {:throwing, HealthStore, {:throw, "private failure"}},
             {:legacy, LegacyStore, nil},
             {:unavailable, String, nil},
-            {:placeholder, Postgres, nil}
+            {:placeholder, Mongo, nil}
           ] do
         %{id: id, adapter: adapter, role: :replica, opts: [result: result]}
       end

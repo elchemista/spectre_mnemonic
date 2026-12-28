@@ -43,7 +43,12 @@ if Code.ensure_loaded?(Spectre.Stack.Installable) do
       with {:ok, agent} <- agent(opts),
            {:ok, memory_opts} <-
              options(agent, Keyword.put(opts, :mnemonic_operation_kind, :remember)) do
-        result = remember_payload(normalize_payload(payload, agent), durable(memory_opts))
+        result =
+          remember_payload(
+            normalize_payload(payload, agent),
+            Keyword.put_new(memory_opts, :persist?, true)
+          )
+
         record(agent, :mnemonic_remember, result, memory_opts)
         result
       end
@@ -71,7 +76,7 @@ if Code.ensure_loaded?(Spectre.Stack.Installable) do
       payload = turn_payload(input, result, agent)
 
       with {:ok, memory_opts} <- options(agent, runtime_opts) do
-        result = remember_payload(payload, durable(memory_opts))
+        result = remember_payload(payload, Keyword.put_new(memory_opts, :persist?, true))
         record(agent, :mnemonic_remember, result, memory_opts)
         result
       end
@@ -129,7 +134,7 @@ if Code.ensure_loaded?(Spectre.Stack.Installable) do
     defp configure_runtime_engine(opts, config) do
       case Keyword.get(opts, :stack_runtime) do
         nil ->
-          {:ok, configure_store(opts, Map.get(config, :store))}
+          standalone_store(opts, config)
 
         runtime when is_atom(runtime) or is_pid(runtime) ->
           resolve_stack_engine(runtime, opts, config)
@@ -139,6 +144,18 @@ if Code.ensure_loaded?(Spectre.Stack.Installable) do
 
         runtime ->
           {:error, {:invalid_mnemonic_stack_runtime, runtime}}
+      end
+    end
+
+    defp standalone_store(opts, config) do
+      store = Map.get(config, :store) || opts[:store]
+
+      if store == :postgres or opts[:storage] == :memory or
+           Enum.any?([:ttl, :retention, :store_opts], &Keyword.has_key?(opts, &1)) do
+        {:error, :mnemonic_stack_runtime_required}
+      else
+        adapter = if store == :file, do: SpectreMnemonic.Persistence.Store.File, else: store
+        {:ok, configure_store(opts, adapter)}
       end
     end
 
@@ -253,9 +270,6 @@ if Code.ensure_loaded?(Spectre.Stack.Installable) do
     defp valid_dimension_value?(false), do: false
     defp valid_dimension_value?(value) when is_binary(value), do: String.trim(value) != ""
     defp valid_dimension_value?(_value), do: true
-
-    @spec durable(keyword()) :: keyword()
-    defp durable(opts), do: Keyword.put(opts, :persist?, true)
 
     @spec normalize_payload(term(), module()) :: term()
     defp normalize_payload(%{input: %Input{} = input} = payload, agent) do

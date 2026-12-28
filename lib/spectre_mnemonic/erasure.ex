@@ -17,8 +17,11 @@ defmodule SpectreMnemonic.Erasure do
   alias SpectreMnemonic.Knowledge.SMEM
   alias SpectreMnemonic.Memory.{Scope, Temporal}
   alias SpectreMnemonic.Persistence.Manager
+  alias SpectreMnemonic.Persistence.PrimaryWriter
+  alias SpectreMnemonic.Persistence.RepairQueue
   alias SpectreMnemonic.Persistence.Store.Record
   alias SpectreMnemonic.Recall.Index, as: RecallIndex
+  alias SpectreMnemonic.Retention.Expiry
   alias SpectreMnemonic.Secrets
   alias SpectreMnemonic.Telemetry
 
@@ -43,7 +46,8 @@ defmodule SpectreMnemonic.Erasure do
 
   @spec do_erase_partition(keyword()) :: {:ok, Report.t()} | {:error, term()}
   defp do_erase_partition(opts) do
-    with :ok <- FailureInjection.checkpoint(:erasure_begin, opts),
+    with :ok <- SpectreMnemonic.Retention.check_partition_revision(opts),
+         :ok <- FailureInjection.checkpoint(:erasure_begin, opts),
          :ok <- Manager.ensure_erasure_supported(opts),
          {:ok, records} <- Manager.replay(opts),
          marker = latest_marker(records),
@@ -56,6 +60,7 @@ defmodule SpectreMnemonic.Erasure do
          {:ok, marker_record} <- install_marker(marker, opts),
          :ok <- FailureInjection.checkpoint(:erasure_sealed, opts),
          {:ok, raced_hot} <- Focus.purge_partition(opts),
+         :ok <- RepairQueue.retire(opts, :all),
          {:ok, compaction} <-
            Manager.compact(
              opts
@@ -68,9 +73,11 @@ defmodule SpectreMnemonic.Erasure do
          :ok <- RecallIndex.purge_partition(opts),
          :ok <- Manager.verify_erased(target_keys, opts),
          :ok <- SMEM.verify_erased(opts),
+         :ok <- PrimaryWriter.reset(opts[:engine_ref]),
          :ok <- Manager.evict_dedupe(opts),
          :ok <- verify_postcondition(opts),
-         {:ok, final_hot} <- Focus.purge_partition(opts) do
+         {:ok, final_hot} <- Focus.purge_partition(opts),
+         :ok <- Expiry.clear_partition(opts) do
       {:ok,
        %Report{
          families: targets |> Enum.frequencies_by(& &1.family),

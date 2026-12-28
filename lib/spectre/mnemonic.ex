@@ -40,6 +40,7 @@ if Code.ensure_loaded?(Spectre.Stack.Installable) do
     alias Spectre.Server.Ref, as: InstanceRef
     alias Spectre.Stack.DSL
     alias SpectreMnemonic.Engine.Context, as: EngineContext
+    alias SpectreMnemonic.Engine.Storage
     alias SpectreMnemonic.Erasure.Report, as: ErasureReport
     alias SpectreMnemonic.Persistence.Manager
 
@@ -48,7 +49,7 @@ if Code.ensure_loaded?(Spectre.Stack.Installable) do
 
     use Spectre.Stack.Installable,
       id: :mnemonic,
-      version: "0.2.2",
+      version: "0.2.3",
       contract: 1,
       spectre: "~> 0.5.0",
       provides: [{:service, :memory}],
@@ -156,6 +157,7 @@ if Code.ensure_loaded?(Spectre.Stack.Installable) do
       config = Map.new(installation.config)
       compiled_opts = config |> Map.get(:options, []) |> normalize_keyword()
       owner = Map.get(config, :stack_owner)
+      validate_runtime!(runtime_opts, config.store, compiled_opts)
 
       storage_id =
         Keyword.get(runtime_opts, :storage_id) || stack_storage_id(owner, installation.id)
@@ -165,25 +167,37 @@ if Code.ensure_loaded?(Spectre.Stack.Installable) do
         |> Keyword.get(:namespace, Keyword.get(compiled_opts, :namespace, storage_id))
         |> normalize_namespace(storage_id)
 
+      fixed =
+        Keyword.take(compiled_opts, [:storage, :store, :store_opts, :ttl, :retention, :limits])
+
+      fixed = if config.store, do: Keyword.put(fixed, :store, config.store), else: fixed
+
+      for key <- [:store, :storage],
+          Keyword.has_key?(fixed, key) and Keyword.has_key?(runtime_opts, key) and
+            fixed[key] != runtime_opts[key] do
+        raise ArgumentError, "Mnemonic #{key} conflicts with the Stack installation"
+      end
+
       engine_opts =
-        runtime_opts
-        |> Keyword.take([
-          :data_root,
-          :persistent_memory,
-          :stores,
-          :embedding,
-          :limits,
-          :secret_crypto,
-          :scheduler,
-          :projection_shards,
-          :brute_force_threshold
-        ])
+        fixed
+        |> Keyword.merge(runtime_opts)
+        |> Keyword.take(Storage.runtime_keys())
+        |> Keyword.put_new(:storage, :persistent)
         |> Keyword.put(:ref, storage_id)
         |> Keyword.put(:storage_id, storage_id)
         |> Keyword.put(:namespace, namespace)
-        |> configure_engine_store(Map.get(config, :store), runtime_opts)
 
       [{:engine, Supervisor.child_spec({SpectreMnemonic.Engine, engine_opts}, [])}]
+    end
+
+    defp validate_runtime!(runtime_opts, store, compiled_opts) do
+      unknown = Keyword.keys(runtime_opts) -- Storage.runtime_keys()
+
+      if unknown != [],
+        do: raise(ArgumentError, "Unknown Mnemonic runtime options #{inspect(unknown)}")
+
+      if store && compiled_opts[:store] && store != compiled_opts[:store],
+        do: raise(ArgumentError, "Conflicting Mnemonic store declarations")
     end
 
     @doc """
@@ -296,9 +310,16 @@ if Code.ensure_loaded?(Spectre.Stack.Installable) do
 
     @spec compile_declaration({atom(), [term()]}, map()) :: {:ok, map()} | {:error, term()}
     defp compile_declaration({:store, [store]}, %{store: nil} = config) do
-      if valid_module?(store),
-        do: {:ok, %{config | store: store}},
-        else: {:error, {:invalid_store, store}}
+      cond do
+        not valid_module?(store) ->
+          {:error, {:invalid_store, store}}
+
+        store in [:file, :postgres] or String.starts_with?(Atom.to_string(store), "Elixir.") ->
+          {:ok, %{config | store: store}}
+
+        true ->
+          {:error, {:unknown_store, store, [:file, :postgres]}}
+      end
     end
 
     defp compile_declaration({:store, [_store]}, _config),
@@ -321,21 +342,6 @@ if Code.ensure_loaded?(Spectre.Stack.Installable) do
         isolate_by: [],
         stack_owner: caller.module
       }
-    end
-
-    @spec configure_engine_store(keyword(), module() | nil, keyword()) :: keyword()
-    defp configure_engine_store(opts, nil, _runtime_opts), do: opts
-
-    defp configure_engine_store(opts, store, runtime_opts) do
-      store_opts = runtime_opts |> Keyword.get(:store_opts, []) |> normalize_keyword()
-      configured = Keyword.get(opts, :persistent_memory, []) |> normalize_keyword()
-
-      persistent =
-        Keyword.put(configured, :stores, [
-          [id: :spectre_stack, adapter: store, role: :primary, opts: store_opts]
-        ])
-
-      Keyword.put(opts, :persistent_memory, persistent)
     end
 
     @spec stack_storage_id(module() | nil, term()) :: binary()

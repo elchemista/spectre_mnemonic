@@ -11,6 +11,7 @@ defmodule SpectreMnemonic.Durable.Query do
   alias SpectreMnemonic.Memory.Temporal
   alias SpectreMnemonic.Persistence.Store.Record
   alias SpectreMnemonic.QueryContext
+  alias SpectreMnemonic.Retention.Expiry
   alias SpectreMnemonic.SearchResult
   alias SpectreMnemonic.Telemetry
 
@@ -88,7 +89,9 @@ defmodule SpectreMnemonic.Durable.Query do
   defp result_timestamp(_result), do: 0
 
   defp visible?(%Record{} = record, opts),
-    do: Scope.match?(record, opts) and Temporal.match?(record.payload, opts)
+    do:
+      Scope.match?(record, opts) and Expiry.visible?(record, opts) and
+        Temporal.match?(record.payload, opts)
 
   defp score_doc(doc, query, query_terms, query_entities, embedding, state) do
     bm25 = bm25_score(doc, query_terms, state)

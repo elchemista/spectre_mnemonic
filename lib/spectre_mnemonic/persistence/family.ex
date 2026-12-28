@@ -19,6 +19,7 @@ defmodule SpectreMnemonic.Persistence.Family do
     :batch_begins,
     :batch_commits,
     :repair_jobs,
+    :retention_jobs,
     :tombstones,
     :episodes,
     :erasure_markers

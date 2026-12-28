@@ -22,6 +22,7 @@ defmodule SpectreMnemonic.Knowledge.SMEM do
   alias SpectreMnemonic.Persistence.Store.FileFrame
   alias SpectreMnemonic.Persistence.StoreWriter
   alias SpectreMnemonic.Result
+  alias SpectreMnemonic.Retention.Expiry
 
   @event_types [:summary, :skill, :latest_ingestion, :fact, :procedure, :compaction_marker]
   @event_type_by_string Map.new(@event_types, &{Atom.to_string(&1), &1})
@@ -78,7 +79,7 @@ defmodule SpectreMnemonic.Knowledge.SMEM do
   @spec replay(keyword()) :: {:ok, [event()]} | {:error, term()}
   def replay(opts \\ []) do
     with {:ok, opts} <- Identity.put_namespace(opts),
-         {:ok, events} <- opts |> data_root() |> active_path() |> replay_path() do
+         {:ok, events} <- replay_events(opts) do
       visible =
         events
         |> Enum.filter(&Scope.match?(&1, opts))
@@ -145,8 +146,7 @@ defmodule SpectreMnemonic.Knowledge.SMEM do
         when acc: term()
   def reduce(opts \\ [], acc, fun) when is_function(fun, 2) do
     with {:ok, opts} <- Identity.put_namespace(opts) do
-      root = data_root(opts)
-      reduce_path(active_path(root), acc, &reduce_scoped_frame(&1, &2, opts, fun))
+      reduce_events(opts, acc, &reduce_scoped_frame(&1, &2, opts, fun))
     end
   end
 
@@ -156,8 +156,7 @@ defmodule SpectreMnemonic.Knowledge.SMEM do
         when acc: term()
   def reduce_all(opts, acc, fun) when is_list(opts) and is_function(fun, 2) do
     with {:ok, opts} <- Identity.put_namespace(opts) do
-      root = data_root(opts)
-      reduce_path(active_path(root), acc, &reduce_all_frame(&1, &2, opts, fun))
+      reduce_events(opts, acc, &reduce_all_frame(&1, &2, opts, fun))
     end
   end
 
@@ -231,6 +230,52 @@ defmodule SpectreMnemonic.Knowledge.SMEM do
 
   @spec do_append(event(), keyword()) :: {:ok, pos_integer()} | {:error, term()}
   defp do_append(event, opts) do
+    case backend(opts) do
+      nil ->
+        file_append(event, opts)
+
+      {adapter, store} ->
+        event = normalize_event(event, opts)
+
+        with {:ok, n} <- adapter.append_event(event, store),
+             :ok <- Projection.upsert(event, opts),
+             :ok <- Expiry.track(event, opts),
+             do: {:ok, n}
+    end
+  end
+
+  defp backend(opts) do
+    stores = get_in(opts, [:persistent_memory, :stores]) || []
+    Enum.find_value(stores, &backend_store/1)
+  end
+
+  defp backend_store(store) do
+    if store[:role] == :primary and
+         store[:adapter] in [
+           SpectreMnemonic.Persistence.Store.Memory,
+           SpectreMnemonic.Persistence.Store.Postgres
+         ],
+       do: {store[:adapter], store[:opts]}
+  end
+
+  defp reduce_events(opts, acc, fun) do
+    case backend(opts) do
+      nil ->
+        reduce_path(active_path(data_root(opts)), acc, fun)
+
+      {adapter, store} ->
+        with {:ok, frames} <- adapter.knowledge_frames(store),
+             do: {:ok, Enum.reduce_while(frames, acc, fun)}
+    end
+  end
+
+  defp replay_events(opts) do
+    with {:ok, rev} <-
+           reduce_events(opts, [], fn {_, _, event}, acc -> {:cont, [event | acc]} end),
+         do: {:ok, Enum.reverse(rev)}
+  end
+
+  defp file_append(event, opts) do
     root = data_root(opts)
     path = active_path(root)
     event = normalize_event(event, opts)
@@ -238,13 +283,40 @@ defmodule SpectreMnemonic.Knowledge.SMEM do
     with :ok <- ensure_root(root),
          {:ok, seq, counter} <- next_seq(path, opts),
          {:ok, sequence} <- write_event(path, event, seq, counter, opts),
-         :ok <- Projection.upsert(event, opts) do
+         :ok <- Projection.upsert(event, opts),
+         :ok <- Expiry.track(event, opts) do
       {:ok, sequence}
     end
   end
 
   @spec do_replace([event()], keyword()) :: {:ok, non_neg_integer()} | {:error, term()}
   defp do_replace(events, opts) do
+    normalized = Enum.map(events, &normalize_event(&1, opts))
+
+    with {:ok, count} <- replace_normalized(normalized, opts) do
+      Enum.each(normalized, &Expiry.track(&1, opts))
+      {:ok, count}
+    end
+  end
+
+  defp replace_normalized(events, opts) do
+    case backend(opts) do
+      nil ->
+        file_replace(events, opts)
+
+      {adapter, store} ->
+        with {:ok, n} <-
+               adapter.replace_events(
+                 Scope.from_opts(opts),
+                 events,
+                 store
+               ),
+             :ok <- Projection.rebuild(opts),
+             do: {:ok, n}
+    end
+  end
+
+  defp file_replace(events, opts) do
     # Replace writes a temp file first because compact knowledge should not
     # vanish halfway through a rewrite. I like boring file moves. They pay rent.
     root = data_root(opts)
@@ -271,7 +343,7 @@ defmodule SpectreMnemonic.Knowledge.SMEM do
   @spec replacement_events([event()], [event()], keyword()) :: [event()]
   defp replacement_events(existing, events, opts) do
     preserved = Enum.reject(existing, &Scope.match?(&1, opts))
-    preserved ++ Enum.map(events, &normalize_event(&1, opts))
+    preserved ++ events
   end
 
   @doc "Returns the configured knowledge directory."
@@ -329,7 +401,8 @@ defmodule SpectreMnemonic.Knowledge.SMEM do
         event
         |> Map.get(:metadata, %{})
         |> Map.new()
-        |> Identity.put_context(Keyword.put(opts, :scope, scope)),
+        |> Identity.put_context(Keyword.put(opts, :scope, scope))
+        |> Expiry.envelope(:knowledge, event, opts),
       inserted_at: Map.get(event, :inserted_at) || now
     }
   end

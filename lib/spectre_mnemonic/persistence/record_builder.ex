@@ -6,6 +6,7 @@ defmodule SpectreMnemonic.Persistence.RecordBuilder do
   alias SpectreMnemonic.Memory.Scope
   alias SpectreMnemonic.Persistence.Family
   alias SpectreMnemonic.Persistence.Store.Record
+  alias SpectreMnemonic.Retention.Expiry
 
   @spec build(atom(), atom(), term(), keyword()) :: Record.t()
   def build(family, operation, payload, opts) do
@@ -51,6 +52,7 @@ defmodule SpectreMnemonic.Persistence.RecordBuilder do
         |> Map.new()
         |> Identity.put_context(Keyword.put(opts, :scope, scope))
         |> maybe_put_erasure_generation(opts)
+        |> Expiry.envelope(family, payload, opts)
     }
 
     %{record | digest: record |> digest() |> Base.encode16(case: :lower)}

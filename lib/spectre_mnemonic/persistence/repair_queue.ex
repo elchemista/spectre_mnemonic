@@ -26,6 +26,17 @@ defmodule SpectreMnemonic.Persistence.RepairQueue do
     }
   end
 
+  # The same queue orders initial delivery, retries and erasure fences.
+  # A completed fence cannot be followed by an older in-flight write.
+  def dispatch(job), do: cast_for_storage(job.record.storage_id, {:dispatch, job})
+
+  def retire(opts, ids) do
+    case server_for_storage(opts[:storage_id]) do
+      {:ok, pid} -> GenServer.call(pid, {:retire, opts[:namespace], opts[:scope], ids}, :infinity)
+      _ -> :ok
+    end
+  end
+
   @doc false
   @spec enqueue(RepairJob.t()) :: :ok
   def enqueue(%RepairJob{} = job) do
@@ -114,6 +125,11 @@ defmodule SpectreMnemonic.Persistence.RepairQueue do
   end
 
   @impl GenServer
+  def handle_cast({:dispatch, job}, state) do
+    send(self(), {:retry, job.commit_id, job.target_store})
+    handle_cast({:enqueue, job}, state)
+  end
+
   def handle_cast({:enqueue, job}, state) do
     key = key(job.commit_id, job.target_store)
     {:noreply, put_in(state, [:jobs, key], job)}
@@ -132,6 +148,18 @@ defmodule SpectreMnemonic.Persistence.RepairQueue do
   def handle_cast(:restore, state), do: {:noreply, restore_config(state)}
 
   @impl GenServer
+  def handle_call({:retire, namespace, scope, ids}, _from, state) do
+    jobs =
+      Map.reject(state.jobs, fn {_, job} ->
+        r = job.record
+
+        r.namespace == namespace and r.scope == scope and
+          (ids == :all or MapSet.member?(ids, r.id))
+      end)
+
+    {:reply, :ok, %{state | jobs: jobs}}
+  end
+
   def handle_call(:jobs, _from, state) do
     jobs = state.jobs |> Map.values() |> Enum.sort_by(& &1.id)
     {:reply, jobs, state}

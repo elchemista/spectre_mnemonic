@@ -20,6 +20,8 @@ defmodule SpectreMnemonic.Persistence.Store.FileFrame do
   whole log.
   """
 
+  alias SpectreMnemonic.Persistence.SafeTerm
+
   @magic "SMEM"
   @version 1
   @header_bytes byte_size(@magic) + 1 + 8 + 8 + 4 + 4
@@ -239,7 +241,7 @@ defmodule SpectreMnemonic.Persistence.Store.FileFrame do
   @spec decode_payload(binary()) :: {:ok, term()} | :error
   defp decode_payload(payload) do
     if safe_payload_size?(payload, max_payload_bytes()) do
-      {:ok, :erlang.binary_to_term(payload, [:safe])}
+      {:ok, SafeTerm.decode!(payload)}
     else
       :error
     end
